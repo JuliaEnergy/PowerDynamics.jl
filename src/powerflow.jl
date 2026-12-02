@@ -453,6 +453,15 @@ end
 ####
 #### Per-unit base consistency
 ####
+function pubase_parameters(c::VertexModel)
+    bases = [:busbar₊Vbase, :systembase₊Sbase, :systembase₊ωbase, :systembase₊ωframe]
+    filter(in(psym(c)), bases)
+end
+function pubase_parameters(c::EdgeModel)
+    bases = [:src₊Vbase, :dst₊Vbase, :systembase₊Sbase, :systembase₊ωbase, :systembase₊ωframe]
+    filter(in(psym(c)), bases)
+end
+
 """
     check_base_consistency(s::NWState; check=:error)
 

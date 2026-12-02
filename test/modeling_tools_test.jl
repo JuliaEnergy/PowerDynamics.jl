@@ -216,6 +216,23 @@ end
     @test :comp₊inj₊port₊i_r ∈ bus.obssym ∪ bus.sym
 end
 
+@testset "pubase_parameters" begin
+    pubase_parameters = PowerDynamics.pubase_parameters
+    netbases = [:systembase₊Sbase, :systembase₊ωbase, :systembase₊ωframe]
+
+    @test pubase_parameters(compile_bus(MTKBus(; name=:bus))) == [:busbar₊Vbase; netbases]
+    line = compile_line(MTKLine(PiLine(; name=:pi); name=:line))
+    @test pubase_parameters(line) == [:src₊Vbase; :dst₊Vbase; netbases]
+
+    # an injector called src with a Vbase is no line end
+    @named terminal = Terminal()
+    @parameters Vbase = 10
+    src = System([terminal.i_r ~ 0, terminal.i_i ~ 0], t, [], [Vbase]; systems=[terminal], name=:src)
+    bus = compile_bus(MTKBus(src))
+    @test :src₊Vbase ∈ psym(bus)
+    @test pubase_parameters(bus) == [:busbar₊Vbase; netbases]
+end
+
 import NetworkDynamics
 @testset "global bases with the model cache" begin
     # a reused (cached) model must still pick up the global bases that are current at build time
