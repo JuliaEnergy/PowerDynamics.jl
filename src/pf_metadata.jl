@@ -165,7 +165,8 @@ One change a powerflow callback asks for after a converged solve. A callback is 
 - `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
   `changes` count as the same proposal.
 - `guesses`: `index => value` pairs for states, start values for the next solve.
-- `violation`: how far off the component is, in pu. It ranks proposals of the same kind.
+- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
+  the base of its bus, a power on the system base. It ranks proposals of the same kind.
 - `message`: What the proposal does. The log prints it after the index of the component.
 - `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
   one priority lower, and in each round only the best priority present acts. Limits use 1,
