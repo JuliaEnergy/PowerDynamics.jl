@@ -45,24 +45,33 @@ export compile_line, compile_bus
 export simplify_mtkline, simplify_mtkbus
 include("network_components.jl")
 
+export pfSlack, pfPV, pfPQ, pfShunt
+export powerflow_model, ispfmodel
+include("powerflow/powerflow.jl")
+
+export solve_powerflow
+include("powerflow/solve.jl")
+
+export initialize_from_pf!, initialize_from_pf
+include("powerflow/to_dynamic.jl")
+
 using DataFrames: DataFrame
 using OrderedCollections: OrderedDict
-export pfSlack, pfPV, pfPQ, pfShunt
-export solve_powerflow, initialize_from_pf!, initialize_from_pf, show_powerflow
-export powerflow_model, ispfmodel, check_base_consistency
-export has_pfmodel, get_pfmodel, set_pfmodel!, delete_pfmodel!
-include("powerflow.jl")
+export show_powerflow, check_base_consistency
+include("powerflow/pfutils.jl")
 
 export PFInitConstraint, @pfinitconstraint, PFInitFormula, @pfinitformula, copy_pf_parameters
-include("pfinitconstraint.jl")
+include("powerflow/pfinitformulas.jl")
 
+export has_pfmodel, get_pfmodel, set_pfmodel!, delete_pfmodel!
 export add_pfinitconstraint!, add_pfinitformula!
 export set_pfinitconstraint!, set_pfinitformula!
 export has_pfinitconstraint, has_pfinitformula
 export get_pfinitconstraints, get_pfinitformulas
 export delete_pfinitconstraints!, delete_pfinitformulas!
 export add_pfcallback!, set_pfcallback!, has_pfcallback, get_pfcallbacks, delete_pfcallbacks!
-include("pf_metadata.jl")
+export PFProposal
+include("powerflow/metadata.jl")
 
 function __init__()
     # Global settings a cached component body could read while building a model
