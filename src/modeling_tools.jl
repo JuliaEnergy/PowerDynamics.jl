@@ -602,3 +602,12 @@ Calculates admittance pu base based on Sbase and Vbase: Ybase = Sbase/Vbase².
 Per-phase, the reciprocal of [`Zbase`](@ref). See also [`Ibase`](@ref).
 """
 Ybase(S, V) = S/V^2
+
+function pubase_parameters(c::VertexModel)
+    bases = [:busbar₊Vbase, :systembase₊Sbase, :systembase₊ωbase, :systembase₊ωframe]
+    filter(in(psym(c)), bases)
+end
+function pubase_parameters(c::EdgeModel)
+    bases = [:src₊Vbase, :dst₊Vbase, :systembase₊Sbase, :systembase₊ωbase, :systembase₊ωframe]
+    filter(in(psym(c)), bases)
+end
