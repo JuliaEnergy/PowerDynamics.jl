@@ -62,6 +62,7 @@ export has_pfinitconstraint, has_pfinitformula
 export get_pfinitconstraints, get_pfinitformulas
 export delete_pfinitconstraints!, delete_pfinitformulas!
 export add_pfcallback!, set_pfcallback!, has_pfcallback, get_pfcallbacks, delete_pfcallbacks!
+export PFProposal
 include("pf_metadata.jl")
 
 function __init__()

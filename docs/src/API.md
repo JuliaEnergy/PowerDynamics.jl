@@ -90,7 +90,7 @@ set_pfmodel!
 delete_pfmodel!
 ```
 
-## Power Flow Initialization Constraints
+## Power Flow & Initialization
 
 ### Constraint Types
 ```@docs
@@ -122,6 +122,7 @@ set_pfcallback!
 has_pfcallback
 get_pfcallbacks
 delete_pfcallbacks!
+PFProposal
 ```
 
 ## Utils
