@@ -151,3 +151,15 @@ function _cdescrs(nw, idxs; max=8)
     shown = join((_cdescr(nw, idx) for idx in Iterators.take(idxs, max)), ", ")
     length(idxs) > max ? shown * " and $(length(idxs) - max) more" : shown
 end
+
+# the MTKBus system a vertex was compiled from, nothing if it was not built from one
+function bus_system(vm)
+    sys = has_metadata(vm, :odesystem) ? get_metadata(vm, :odesystem) : nothing
+    if isnothing(sys) || !(:busbar in getname.(get_systems(sys)))
+        nothing
+    else
+        sys
+    end
+end
+
+injector_names(bus) = [getname(s) for s in get_systems(bus) if isinjectormodel(s)]

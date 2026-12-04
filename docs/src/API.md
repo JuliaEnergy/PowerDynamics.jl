@@ -69,6 +69,14 @@ pfSlack
 pfPV
 pfPQ
 PowerflowSpec
+PowerDynamics.HoldP
+PowerDynamics.Sharedδ
+PowerDynamics.Refδ
+PowerDynamics.HoldQ
+PowerDynamics.SharedV
+PowerDynamics.RefV
+PowerDynamics.QVDroop
+PowerDynamics.CapabilityCurve
 ```
 
 ### Power Flow Bus Types
@@ -83,7 +91,6 @@ initialize_from_pf!
 initialize_from_pf
 show_powerflow
 powerflow_model
-ispfmodel
 check_base_consistency
 ```
 
