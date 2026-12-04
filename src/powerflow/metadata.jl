@@ -257,36 +257,6 @@ delete_pfinitformulas!(nw::Network, idx::NetworkDynamics.ECIndex) = delete_pfini
 #### Powerflow callbacks
 ####
 
-"""
-    PFProposal(changes; violation, message, priority, guesses=[])
-
-One change a powerflow callback asks for after a converged solve. A callback is called as
-`f(pfs, idx, ctx)` and returns a vector of proposals, empty if it is content.
-
-- `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
-  `changes` count as the same proposal.
-- `guesses`: `index => value` pairs for states, start values for the next solve.
-- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
-  the base of its bus, a power on the system base. It ranks proposals of the same kind.
-- `message`: What the proposal does. The log prints it after the index of the component.
-- `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
-  one priority lower, and in each round only the best priority present acts. Limits use 1,
-  stepped devices 2+.
-
-A proposal is applied as a whole or not at all. A callback which could do one of several things
-returns several proposals.
-"""
-struct PFProposal
-    changes::Vector{Pair}
-    guesses::Vector{Pair}
-    violation::Float64
-    message::String
-    priority::Int
-end
-function PFProposal(changes; violation, message, priority, guesses=Pair[])
-    PFProposal(changes, guesses, violation, message, priority)
-end
-
 # Stored as a `Vector{Any}` like the callback lists in NetworkDynamics. A callback is any callable,
 # so a tuple or vector is taken as a collection of callbacks and anything else as a single one.
 _pfcallback_list(x) = x isa Union{Tuple,AbstractVector} ? collect(Any, x) : Any[x]

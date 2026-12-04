@@ -1,4 +1,67 @@
 """
+    PFProposal(changes; violation, message, priority, guesses=[])
+
+One change a powerflow callback asks for after a converged solve. A callback is called as
+`f(pfs, idx, ctx)` and returns a vector of proposals, empty if it is content.
+
+- `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
+  `changes` count as the same proposal.
+- `guesses`: `index => value` pairs for states, start values for the next solve.
+- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
+  the base of its bus, a power on the system base. It ranks proposals of the same kind.
+- `message`: What the proposal does. The log prints it after the index of the component.
+- `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
+  one priority lower, and in each round only the best priority present acts. Limits use 1,
+  stepped devices 2+.
+
+A proposal is applied as a whole or not at all. A callback which could do one of several things
+returns several proposals.
+"""
+struct PFProposal
+    changes::Vector{Pair}
+    guesses::Vector{Pair}
+    violation::Float64
+    message::String
+    priority::Int
+end
+function PFProposal(changes; violation, message, priority, guesses=Pair[])
+    PFProposal(changes, guesses, violation, message, priority)
+end
+
+"""
+    PFSwitchingError
+
+Thrown by [`solve_powerflow`](@ref) when the mode switching does not come to an end.
+`pfs` is the last solution, `pending` the proposals nobody applied and `history` the applied
+`idx => proposal` pairs of every round.
+"""
+struct PFSwitchingError <: Exception
+    reason::String
+    pfs::NWState
+    pending::Vector{Pair{Any,PFProposal}}
+    history::Vector{Vector{Pair{Any,PFProposal}}}
+end
+
+function Base.showerror(io::IO, e::PFSwitchingError)
+    println(io, "PFSwitchingError: the mode switching of the powerflow $(e.reason).")
+    println(io, "Still wanted:")
+    for (idx, p) in first(e.pending, 10)
+        println(io, "  $idx: $(p.message)")
+    end
+    length(e.pending) > 10 && println(io, "  and $(length(e.pending) - 10) more")
+
+    applied = [p for chosen in e.history for (_, p) in chosen]
+    moves = unique(ip -> last(ip).changes, [ip for chosen in e.history for ip in chosen])
+    counts = [count(a -> _samemove(a, p), applied) for (_, p) in moves]
+    println(io, "Applied most often:")
+    for i in first(sortperm(counts; rev=true), 10)
+        idx, p = moves[i]
+        println(io, "  $(counts[i])×  $idx: ", join(p.changes, ", "))
+    end
+    print(io, "The last solution is in the field pfs of the error.")
+end
+
+"""
     powerflow_model(nw::Network; external_angle_ref=false, warn=true) -> Network
 
 The powerflow network of `nw`. It is just another NetworkDynamics `Network` on

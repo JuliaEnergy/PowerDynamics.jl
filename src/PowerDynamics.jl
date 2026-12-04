@@ -2,7 +2,7 @@ module PowerDynamics
 
 using Reexport: Reexport, @reexport
 @reexport using NetworkDynamics
-using NetworkDynamics: SymbolicView, getcomp, is_loopback, _cluster_hub, is_injector
+using NetworkDynamics: SymbolicView, getcomp, is_loopback, _cluster_hub, is_injector, FrozenNWState
 
 using SciMLBase: SciMLBase
 using ForwardDiff: ForwardDiff
@@ -46,7 +46,7 @@ export compile_line, compile_bus
 export simplify_mtkline, simplify_mtkbus
 include("network_components.jl")
 
-export pfShunt, powerflow_model
+export PFProposal, PFSwitchingError, pfShunt, powerflow_model
 include("powerflow/powerflow.jl")
 
 export PowerflowSpec, pfSlack, pfPV, pfPQ
@@ -82,7 +82,6 @@ export has_pfinitconstraint, has_pfinitformula
 export get_pfinitconstraints, get_pfinitformulas
 export delete_pfinitconstraints!, delete_pfinitformulas!
 export add_pfcallback!, set_pfcallback!, has_pfcallback, get_pfcallbacks, delete_pfcallbacks!
-export PFProposal
 include("powerflow/metadata.jl")
 
 function __init__()

@@ -92,6 +92,7 @@ initialize_from_pf
 show_powerflow
 powerflow_model
 check_base_consistency
+PFSwitchingError
 ```
 
 ### Power Flow Model Management Functions
