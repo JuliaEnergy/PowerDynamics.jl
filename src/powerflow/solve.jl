@@ -134,7 +134,8 @@ end
 
 The start values of [`solve_powerflow`](@ref) unless `pfs0` is given: every parameter at its
 default and every state at its guess. For the busbar those guesses are a flat start (`u_r=1`,
-`u_i=0`).
+`u_i=0`). A parameter without a default stays `NaN`, a guess never stands in for it. The solve
+fails on such a parameter only if the equations read it.
 
 To align the powerflow with the component init rules:
 - symbols with defaults (or formulas) are considered fixed during the solve,
@@ -149,16 +150,6 @@ To start from other values or to change a parameter for one solve, change the re
 and pass it as `pfs0`.
 """
 function powerflow_start(pfnw)
-    # built without guesses, so a parameter has a value only if it has a default of its own
-    plain = NWState(pfnw)
-    nodefault = SII.parameter_symbols(pfnw)[findall(isnan, pflat(plain))]
-    if !isempty(nodefault)
-        shown = join(first(nodefault, 10), ", ")
-        error("The powerflow keeps every parameter fixed, but $(length(nodefault)) parameters \
-               of the powerflow network have no default: $shown. Give them a default, or pass \
-               your own start values as pfs0.$(_dynamic_model_hint(pfnw))")
-    end
-
     # asked from the metadata, since an init left over from an earlier run is no default
     pinned = []
     for (Idx, comps) in ((VIndex, pfnw.im.vertexm), (EIndex, pfnw.im.edgem))
@@ -173,7 +164,11 @@ function powerflow_start(pfnw)
                what the powerflow should hold is a parameter.$(_dynamic_model_hint(pfnw))")
     end
 
-    pfs = NWState(pfnw; guess=true)
+    # Guesses only go to the states. A parameter without a default stays NaN, which the solve
+    # only trips over if the equations read it.
+    pfs = NWState(pfnw)
+    guessed = NWState(pfnw; guess=true)
+    uflat(pfs) .= uflat(guessed)
     missing_start = findall(isnan, uflat(pfs))
     if !isempty(missing_start)
         names = SII.variable_symbols(pfnw)[missing_start]
