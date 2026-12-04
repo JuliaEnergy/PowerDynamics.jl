@@ -2,7 +2,8 @@ module PowerDynamics
 
 using Reexport: Reexport, @reexport
 @reexport using NetworkDynamics
-using NetworkDynamics: SymbolicView, getcomp, is_loopback, _cluster_hub, is_injector, FrozenNWState
+using NetworkDynamics: SymbolicView, getcomp, is_loopback, _cluster_hub, is_injector, FrozenNWState,
+                       structural_hash
 
 using SciMLBase: SciMLBase
 using ForwardDiff: ForwardDiff
@@ -56,7 +57,7 @@ include("powerflow/lowering.jl")
 
 include("powerflow/compile.jl")
 
-export solve_powerflow
+export solve_powerflow, powerflow_start
 include("powerflow/solve.jl")
 
 export initialize_from_pf!, initialize_from_pf

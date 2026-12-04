@@ -91,9 +91,9 @@ pfnw = powerflow_model(nw)
 
 ## Step 2: Solving the power flow
 
-[`solve_powerflow`](@ref) does two things. It builds the starting guess `pfs0 = NWState(pfnw)`
-from the component defaults — filling in a flat start (`u_r=1`, `u_i=0`) for busbars that have
-none, and falling back to `guess` metadata where there is no default. Then it calls
+[`solve_powerflow`](@ref) does two things. It builds the start values with
+[`powerflow_start`](@ref): every parameter at its default and every state at its `guess`, which
+for the busbar voltages is a flat start (`u_r=1`, `u_i=0`). Then it calls
 NetworkDynamics' [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint), which solves the
 algebraic system with [NonlinearSolve.jl](https://github.com/SciML/NonlinearSolve.jl):
 
@@ -236,7 +236,7 @@ Written out, with the braces showing which wrapper covers which steps:
 # extract the powerflow model                # ⎫                 ⎫
 pfnw = powerflow_model(nw)                   # │                 │
 # starting guess for the powerflow           # ⎬ solve_powerflow │
-pfs0 = NWState(pfnw)                         # │                 │
+pfs0 = powerflow_start(pfnw)                 # │                 │
 # solve the algebraic network                # │                 │
 pfs = find_fixpoint(pfnw, pfs0)              # ⎭                 ⎬ initialize_from_pf[!]
 # extract the interface (u/i) values         #                   │

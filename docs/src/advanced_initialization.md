@@ -245,7 +245,7 @@ For reference, this is what [`initialize_from_pf!`](@ref) does, written out:
 
 ```julia
 pfnw = powerflow_model(nw)                   # static network
-pfs0 = NWState(pfnw)                         # starting guess
+pfs0 = powerflow_start(pfnw)                 # starting guess
 pfs  = solve_powerflow(nw; pfnw, pfs0)       # power flow solution
 
 interf = interface_values(pfs)               # u/i at every terminal
