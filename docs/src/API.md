@@ -63,11 +63,16 @@ set_injector_terminal
 
 ## Power Flow Analysis
 
-### Power Flow Bus Types
+### Power Flow Specs
 ```@docs
 pfSlack
 pfPV
 pfPQ
+PowerflowSpec
+```
+
+### Power Flow Bus Types
+```@docs
 pfShunt
 ```
 

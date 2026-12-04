@@ -2,12 +2,12 @@ module PowerDynamics
 
 using Reexport: Reexport, @reexport
 @reexport using NetworkDynamics
-using NetworkDynamics: SymbolicView, getcomp, is_loopback
+using NetworkDynamics: SymbolicView, getcomp, is_loopback, _cluster_hub
 
 using SciMLBase: SciMLBase
 using ForwardDiff: ForwardDiff
 using LinearAlgebra: LinearAlgebra
-using Graphs: nv, ne
+using Graphs: nv, ne, connected_components, all_neighbors
 using ArgCheck: @argcheck
 using Setfield: @set, @set!
 using SymbolicIndexingInterface: SymbolicIndexingInterface as SII
@@ -45,9 +45,14 @@ export compile_line, compile_bus
 export simplify_mtkline, simplify_mtkbus
 include("network_components.jl")
 
-export pfSlack, pfPV, pfPQ, pfShunt
+export pfShunt
 export powerflow_model, ispfmodel
 include("powerflow/powerflow.jl")
+
+export PowerflowSpec, pfSlack, pfPV, pfPQ
+include("powerflow/specs.jl")
+
+include("powerflow/lowering.jl")
 
 export solve_powerflow
 include("powerflow/solve.jl")

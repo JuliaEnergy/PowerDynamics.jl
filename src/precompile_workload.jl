@@ -24,4 +24,5 @@ function _wl_run()
     nw = Network([b1, b2, b3, b4], [l12, l23, l24])
     initialize_from_pf(nw; verbose=false, sparsepf=true)
 end
-_wl_run()
+# TODO: back on once the speced powerflow solves and hands over to the dynamic init
+# _wl_run()

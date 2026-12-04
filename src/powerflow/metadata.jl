@@ -31,17 +31,59 @@ get_pfmodel(nw::Network, idx::NetworkDynamics.ECIndex) = get_pfmodel(getcomp(nw,
     set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
     set_pfmodel!(nw::Network, idx::Union{VIndex,EIndex}, model)
 
-Sets the power flow model for the component.
-Overwrites any existing power flow model.
+Sets what the power flow model of `c` is made of, overwriting any existing one.
+
+To replace the whole component, `model` is
+- an explicit power flow model (i.e. a different `ComponentModel`), or
+- a [`PowerflowSpec`](@ref).
+
+To replace single injectors of a bus and keep the rest of it, `model` is
+`name => replacement` (or a vector of such pairs). The injector is addressed by the name of
+the subcomponent, and its replacement is
+- a different [injector model](@ref Injector-Interface) (a `System` of the same name), or
+- a `PowerflowSpec`.
 
 See also [`delete_pfmodel!`](@ref), [`get_pfmodel`](@ref).
 """
 function set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
-    check_pfmodel(model, c)
-    set_metadata!(c, :pfmodel, model)
+    if model isa NetworkDynamics.ComponentModel
+        check_pfmodel(model, c)
+        set_metadata!(c, :pfmodel, model)
+    elseif model isa PowerflowSpec
+        set_metadata!(c, :pfmodel, model)
+    elseif model isa Pair
+        set_pfmodel!(c, [model]) # check is called in second round
+    elseif model isa AbstractVector
+        _check_replacements(c, model)
+        set_metadata!(c, :pfmodel, Replacements(model))
+    else
+        error("The powerflow model of $(c.name) cannot be a $(typeof(model)).")
+    end
 end
 set_pfmodel!(nw::Network, idx::NetworkDynamics.VCIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
 set_pfmodel!(nw::Network, idx::NetworkDynamics.ECIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
+
+# Checks each replacement against the injectors of `c`. An injector model has to carry the name
+# of the injector it replaces.
+function _check_replacements(c, replacements)
+    sys = bus_system(c)
+    if isnothing(sys)
+        error("$(c.name) is not built from an MTKBus, so it has no injectors to replace.")
+    end
+    for entry in replacements
+        if !(entry isa Pair{Symbol} && last(entry) isa Union{PowerflowSpec,System})
+            error("The injectors of $(c.name) can only be replaced by name => PowerflowSpec or name => injector model, not by $entry.")
+        end
+        name, spec = entry
+        if !(name in injector_names(sys))
+            error("$(c.name) has no injector $name to replace, it has $(join(injector_names(sys), ", ")).")
+        elseif spec isa System && !isinjectormodel(spec)
+            error("The model $(getname(spec)) for the injector $name of $(c.name) is no injector model.")
+        elseif spec isa System && getname(spec) != name
+            error("The injector model for $name of $(c.name) is named $(getname(spec)), it has to carry the name of the injector it replaces.")
+        end
+    end
+end
 
 """
     delete_pfmodel!(c::NetworkDynamics.ComponentModel)
