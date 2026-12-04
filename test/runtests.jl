@@ -41,6 +41,7 @@ includetest!("Library_test.jl");
 includetest!("saturation_test.jl");
 includetest!("modeling_tools_test.jl");
 includetest!("initialization_test.jl");
+includetest!("powerflow_test.jl");
 
 # OpenIPSL Ref Test
 includetest!("OpenIPSL_test/PSSE_GENCLS_test.jl");

@@ -1,66 +1,110 @@
 """
-    pfSlack(; V=missing, δ=missing, u_r=missing, u_i=missing, name=:slackbus)
+    PFProposal(changes; violation, message, priority, guesses=[])
 
-Create a slack bus for power flow analysis.
+One change a powerflow callback asks for after a converged solve. A callback is called as
+`f(pfs, idx, ctx)` and returns a vector of proposals, empty if it is content.
 
-A slack bus maintains constant voltage magnitude and phase angle (or real and imaginary voltage components).
-Either provide voltage magnitude `V` and phase angle `δ`, or provide real and imaginary voltage components `u_r` and `u_i`.
+- `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
+  `changes` count as the same proposal.
+- `guesses`: `index => value` pairs for states, start values for the next solve.
+- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
+  the base of its bus, a power on the system base. It ranks proposals of the same kind.
+- `message`: What the proposal does. The log prints it after the index of the component.
+- `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
+  one priority lower, and in each round only the best priority present acts. Limits use 1,
+  stepped devices 2+.
+
+A proposal is applied as a whole or not at all. A callback which could do one of several things
+returns several proposals.
 """
-function pfSlack(; V=missing, δ=missing, u_r=missing, u_i=missing, name=:slackbus, kwargs...)
-    if !ismissing(V) && ismissing(u_r) && ismissing(u_i)
-        δ = ismissing(δ) ? 0 : δ
-        @named slack = Library.VδConstraint(; V, δ)
-        u_r = V * cos(δ)
-        u_i = V * sin(δ)
-    elseif ismissing(V) && ismissing(δ) && !ismissing(u_r) && !ismissing(u_i)
-        @named slack = Library.UrUiConstraint(; u_r, u_i)
-    else
-        throw(ArgumentError("Either Provide V or δ, or u_r and u_i. But not both!"))
+struct PFProposal
+    changes::Vector{Pair}
+    guesses::Vector{Pair}
+    violation::Float64
+    message::String
+    priority::Int
+end
+function PFProposal(changes; violation, message, priority, guesses=Pair[])
+    PFProposal(changes, guesses, violation, message, priority)
+end
+
+"""
+    PFSwitchingError
+
+Thrown by [`solve_powerflow`](@ref) when the mode switching does not come to an end.
+`pfs` is the last solution, `pending` the proposals nobody applied and `history` the applied
+`idx => proposal` pairs of every round.
+"""
+struct PFSwitchingError <: Exception
+    reason::String
+    pfs::NWState
+    pending::Vector{Pair{Any,PFProposal}}
+    history::Vector{Vector{Pair{Any,PFProposal}}}
+end
+
+function Base.showerror(io::IO, e::PFSwitchingError)
+    println(io, "PFSwitchingError: the mode switching of the powerflow $(e.reason).")
+    println(io, "Still wanted:")
+    for (idx, p) in first(e.pending, 10)
+        println(io, "  $idx: $(p.message)")
     end
+    length(e.pending) > 10 && println(io, "  and $(length(e.pending) - 10) more")
 
-    mtkbus = MTKBus(slack; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b, u_r + im * u_i)
-    set_current!(b, -1.0) # probably injection
-    b
+    applied = [p for chosen in e.history for (_, p) in chosen]
+    moves = unique(ip -> last(ip).changes, [ip for chosen in e.history for ip in chosen])
+    counts = [count(a -> _samemove(a, p), applied) for (_, p) in moves]
+    println(io, "Applied most often:")
+    for i in first(sortperm(counts; rev=true), 10)
+        idx, p = moves[i]
+        println(io, "  $(counts[i])×  $idx: ", join(p.changes, ", "))
+    end
+    print(io, "The last solution is in the field pfs of the error.")
 end
 
 """
-    pfPV(; P, V, name=:pvbus)
+    powerflow_model(nw::Network; external_angle_ref=false, warn=true) -> Network
 
-Create a PV bus for power flow analysis.
+The powerflow network of `nw`. It is just another NetworkDynamics `Network` on
+the same graph, derived from the dynamic one: dynamic models are replaced by
+static ones where the powerflow needs it, so a generator becomes a PV unit, a
+dynamic load a PQ unit, and so on.
 
-A PV bus maintains constant active power injection and voltage magnitude.
-The reactive power and voltage phase angle are determined by the power flow solution.
+The powerflow network is never simulated in time, it is only used to find a
+steady state. The dynamic network shares this steady state, so it can be
+initialized at the operating point found by the powerflow, see
+[`solve_powerflow`](@ref) and [`initialize_from_pf`](@ref).
+
+Some models, such as pi lines or static shunts, need no special treatment:
+their equations are equally valid during transients and in the powerflow. Other
+models are replaced according to their `:pfmodel` metadata, see
+[`set_pfmodel!`](@ref). How the static model is derived from the dynamic one can
+be defined either on the bus level or on the injector level:
+```julia
+set_pfmodel!(bus, pfPQ(; P=-1.0, Q=0))         # the whole bus acts as PQ
+set_pfmodel!(bus, :gen => pfPV(; P=1.0, V=1))  # injector `gen` is replaced by PV, the rest stays
+```
+
+Any model with the same interface is a valid replacement. The common ones come as presets,
+[`pfPQ`](@ref), [`pfPV`](@ref) and [`pfSlack`](@ref), which also bring things like reactive
+limits, see [`PowerflowSpec`](@ref).
+
+## Keyword Arguments
+- `external_angle_ref=false`: set to `true` if a model of your own fixes the angle. Otherwise a
+  network in which no preset fixes the angle warns.
+- `warn=true`: `false` silences all warnings
 """
-function pfPV(; P, V, name=:pvbus, kwargs...)
-    @named pv = Library.PVConstraint(; P, V)
-    mtkbus = MTKBus(pv; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=V, arg=0)
-    i = P/V
-    set_current!(b, -i)
-    set_default!(b, :pv₊terminal₊i_r, i) # necessary for current source
-    set_default!(b, :pv₊terminal₊i_i, 0)
-    b
+function powerflow_model(nw::Network; external_angle_ref=false, warn=true)
+    lowered = lower_specs(nw; external_angle_ref, warn)
+    vfs = map(eachindex(lowered)) do i
+        # a satellite sits on a loopback edge, so it has to output current
+        compile_spec(lowered[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)
+    end
+    efs = powerflow_model.(nw.im.edgem)
+    Network(nw.im.g, vfs, efs; check_graphelement=false)
 end
 
-"""
-    pfPQ(; P=0, Q=0, name=:pqbus)
-
-Create a PQ bus for power flow analysis.
-
-A PQ bus has specified active and reactive power injections.
-The voltage magnitude and phase angle are determined by the power flow solution.
-"""
-function pfPQ(; P=0, Q=0, name=:pqbus, kwargs...)
-    @named pq = Library.PQConstraint(; P, Q)
-    mtkbus = MTKBus(pq; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=1, arg=0)
-    set_current!(b; P, Q)
-    b
-end
+# The explicit powerflow model of a component, or the component itself
+powerflow_model(cm::NetworkDynamics.ComponentModel) = has_pfmodel(cm) ? get_pfmodel(cm) : cm
 
 """
     pfShunt(; B, G=0, name=:Shunt)
@@ -70,93 +114,5 @@ Create a bus with pure static shunt admittance for power flow analysis.
 function pfShunt(; B, G=0, name=:Shunt, kwargs...)
     @named shunt = Library.StaticShunt(; B, G)
     mtkbus = MTKBus(shunt; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=1, arg=0)
-    set_current!(b, -(G + im*B))
-    b
-end
-
-"""
-    ispfmodel(cf::NetworkDynamics.ComponentModel)
-
-Check if a component model is suitable for power flow analysis.
-
-A component model is considered a valid power flow model if it has no dynamics,
-i.e., either no states or a zero mass matrix.
-
-## Returns
-- `true` if the component is suitable for power flow analysis
-- `false` otherwise
-"""
-function ispfmodel(cf::NetworkDynamics.ComponentModel)
-    # no states or mass matrix 0
-    if NetworkDynamics.dim(cf) == 0 || cf.mass_matrix==LinearAlgebra.UniformScaling(0)
-        return true
-    end
-    return false
-end
-
-"""
-    powerflow_model(cf::NetworkDynamics.ComponentModel; check=:error)
-
-Extract or create a power flow component model from a dynamic component model.
-
-1. If the component has `:pfmodel` metadata, use that model (after validation)
-2. If the component is already a valid power flow model (i.e. no ODE, just constraints), return it as-is
-
-## Parameters
-- `cf`: The component model to extract/create a power flow model from
-- `check`: Validation behavior (`:error`, `:warn`, or `:none`) when model validation fails
-
-## Returns
-- A component model suitable for power flow analysis (no dynamics)
-
-## Validation
-The returned model must satisfy [`ispfmodel`](@ref) criteria:
-- Either no states or zero mass matrix (no dynamics)
-
-See also: [`ispfmodel`](@ref), [`pfSlack`](@ref), [`pfPV`](@ref), [`pfPQ`](@ref)
-"""
-function powerflow_model(cf::NetworkDynamics.ComponentModel; check=:error)
-    if has_pfmodel(cf)
-        pfm = get_pfmodel(cf)
-        if !ispfmodel(pfm)
-            str = "Provided :pfmodel for :$(cf.name) is no valid powerflow model! You may overwrite this check by passing `check=:warn/:none`."
-            check == :error && error(str)
-            check == :warn && @warn str
-        end
-        return pfm
-    end
-    if !ispfmodel(cf)
-        str = "Cannot create PF component model from :$(cf.name)! Please provide :pfmodel metadata! You may overwrite this check by passing `check=:warn/:none`."
-        check == :error && error(str)
-        check == :warn && @warn str
-    end
-    return cf
-end
-
-"""
-    powerflow_model(nw::Network; check=:error)
-
-Create a power flow network model from a dynamic network model.
-
-This method applies [`powerflow_model`](@ref) to all vertex and edge components
-in the network, creating a new network suitable for steady-state power flow analysis.
-
-## Parameters
-- `nw`: The network to create a power flow model from
-- `check`: Validation behavior (`:error`, `:warn`, or `:none`) passed to component-level `powerflow_model` calls
-
-## Returns
-- A new `Network` with the same graph structure but power flow component models
-
-See also: [`solve_powerflow`](@ref)
-"""
-function powerflow_model(nw::Network; check=:error)
-    g = nw.im.g
-    vfs = powerflow_model.(nw.im.vertexm; check);
-    efs = powerflow_model.(nw.im.edgem; check);
-    # graph elements like :bus1 => :bus2 might be wrong since the powerflow models
-    # might have different names
-    Network(g, vfs, efs; check_graphelement=false)
+    compile_bus(mtkbus; kwargs...)
 end

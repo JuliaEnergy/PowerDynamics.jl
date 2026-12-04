@@ -63,23 +63,37 @@ set_injector_terminal
 
 ## Power Flow Analysis
 
-### Power Flow Bus Types
+### Power Flow Specs
 ```@docs
 pfSlack
 pfPV
 pfPQ
+PowerflowSpec
+PowerDynamics.HoldP
+PowerDynamics.Sharedδ
+PowerDynamics.Refδ
+PowerDynamics.HoldQ
+PowerDynamics.SharedV
+PowerDynamics.RefV
+PowerDynamics.QVDroop
+PowerDynamics.CapabilityCurve
+```
+
+### Power Flow Bus Types
+```@docs
 pfShunt
 ```
 
 ### Power Flow Solution Functions
 ```@docs
 solve_powerflow
+powerflow_start
 initialize_from_pf!
 initialize_from_pf
 show_powerflow
 powerflow_model
-ispfmodel
 check_base_consistency
+PFSwitchingError
 ```
 
 ### Power Flow Model Management Functions

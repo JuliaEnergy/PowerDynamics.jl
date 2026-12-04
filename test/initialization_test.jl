@@ -178,7 +178,7 @@ end
     @testset "test pfinitformula" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
         pfnw = powerflow_model(nw)
-        pfs0 = NWState(pfnw)
+        pfs0 = powerflow_start(pfnw)
         pfs0.p.e[9, :pibranch₊active] = 0 # deactivate a line
         pfs = solve_powerflow(pfnw; pfs0)
         @test pfs.p.e[9, :pibranch₊active] == 0
@@ -220,14 +220,31 @@ end
     @testset "pf model with missing defaults" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
         pfnw = powerflow_model(nw)
-        delete_default!(pfnw[VIndex(3)], :pv₊P)
-        delete_default!(pfnw[VIndex(3)], :busbar₊u_i)
+        delete_default!(pfnw[VIndex(3)], :P)
+        set_guess!(pfnw[VIndex(3)], :P, 0.5)
+        # a guess never stands in for the default of a parameter, it stays NaN
+        @test isnan(powerflow_start(pfnw).p.v[3, :P])
+        @test_throws NetworkInitError solve_powerflow(nw; pfnw, verbose=false)
 
-        @test_throws NetworkInitError solve_powerflow(pfnw)
+        # in a pfs0 passed in the states start from their guesses, the parameter has to be given
         pfs0 = NWState(pfnw)
-        pfs0.v[3, :busbar₊u_i] = 0
-        pfs0.p.v[3, :pv₊P] = 0.85
-        solve_powerflow(nw; pfs0) # runs now
+        @test any(isnan, uflat(pfs0))
+        @test_throws NetworkInitError solve_powerflow(nw; pfnw, pfs0, verbose=false)
+        pfs0.p.v[3, :P] = 0.85
+        pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
+        @test !any(isnan, uflat(pfs))
+        @test any(isnan, uflat(pfs0))   # the start state is left alone
+
+        # a default on a state would pin it, which the powerflow cannot do
+        set_default!(pfnw[VIndex(3)], :P, 0.85)
+        set_default!(pfnw[VIndex(3)], :busbar₊u_i, 0.0)
+        err = try powerflow_start(pfnw) catch e; e end
+        @test occursin("have a default", err.msg)
+        @test !occursin("looks like a dynamic model", err.msg)
+
+        # the errors hint at a dynamic network passed by mistake
+        set_default!(nw[VIndex(1)], first(sym(nw[VIndex(1)])), 0.0)
+        @test_throws "looks like a dynamic model" powerflow_start(nw)
     end
 
     @testset "Test handling of keyword overrides in initialize_from_pf" begin
@@ -519,11 +536,6 @@ end
     ir, ii = s[VIndex(3, :busbar₊i_r)], s[VIndex(3, :busbar₊i_i)]
     @test hypot(ur, ui) ≈ 1.0          # PV constraint holds the voltage
     @test ur*ir + ui*ii ≈ -0.5         # and injects P, busbar current points into the bus
-
-    ## the busbar flat start would cover the currents on its own, so switch it off to pin down
-    ## that the guesses alone get resolved through the alias
-    s_noflat = solve_powerflow(nw; fill_busbar_defaults=false, verbose=false)
-    @test uflat(s_noflat) ≈ uflat(s)
 
     s0 = initialize_from_pf(nw; verbose=false)
     @test s0.p[VIndex(3, :inj₊Iset_r)] ≈ -ir

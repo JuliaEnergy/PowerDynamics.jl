@@ -141,13 +141,7 @@ function compile_bus(template::VertexModel; copy=true, vidx=nothing, pf=nothing,
     if !isnothing(vidx)
         set_graphelement!(vertexf, vidx)
     end
-    if !isnothing(pf)
-        if ispfmodel(pf)
-            set_pfmodel!(vertexf, pf)
-        else
-            throw(ArgumentError("The provided pf model is invalid!"))
-        end
-    end
+    isnothing(pf) || set_pfmodel!(vertexf, pf)
     for (v, d) in pairs
         set_default!(vertexf, v, d)
     end
