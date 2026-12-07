@@ -195,14 +195,14 @@ end
 # injection, otherwise the current is what the rest of the bus leaves over.
 explicit_power(inj::PowerflowSpec) = explicit_power(inj.p) && explicit_power(inj.q)
 
-# The base model and the two channel models share the variables `Pinj`, `Qinj`, `umag` and
-# `uarg` by name, so `extend` stacks them into one system with the name of the base.
+# The base model and the two channel models share the variables `Pinj`, `Qinj`, `umag`, `u_r`
+# and `u_i` by name, so `extend` stacks them into one system with the name of the base.
 function stack_channels(base, inj::PowerflowSpec)
     pmodel = spec_model(inj.p; name=:p)
     qmodel = spec_model(inj.q; name=:q)
 
     # apart from the shared variables, a name used by both channels would merge silently
-    shared = [:Pinj, :Qinj, :umag, :uarg]
+    shared = [:Pinj, :Qinj, :umag, :u_r, :u_i]
     pnames = getname.([ModelingToolkitBase.get_ps(pmodel); ModelingToolkitBase.get_unknowns(pmodel)])
     qnames = getname.([ModelingToolkitBase.get_ps(qmodel); ModelingToolkitBase.get_unknowns(qmodel)])
     clash = setdiff(intersect(pnames, qnames), shared)
@@ -230,7 +230,7 @@ external_inputs(inj::PowerflowSpec) = [external_inputs(inj.p); external_inputs(i
 external_inputs(_) = Pair{Symbol,VIndex}[]
 
 # A bus with the injection `Pinj + jQinj` (pu of Sn) as its only injection. It offers the bus
-# voltage as `umag` and `uarg` to the channels. The busbar has no terminal here: its current is
+# voltage as `umag`, `u_r` and `u_i` to the channels. The busbar has no terminal here: its current is
 # the injection directly.
 @cached_component function UnitBusBase(; name, current_form)
     busbar = BusBase(; name=:busbar)
@@ -243,9 +243,9 @@ external_inputs(_) = Pair{Symbol,VIndex}[]
         Pinj(t), [guess=0, description="Active power injection [pu on Sn]"]
         Qinj(t), [guess=0, description="Reactive power injection [pu on Sn]"]
         umag(t), [description="Voltage magnitude at the bus [pu]"]
-        uarg(t), [description="Voltage angle at the bus [rad]"]
+        u_r(t), [description="Voltage at the bus, real part [pu]"]
+        u_i(t), [description="Voltage at the bus, imaginary part [pu]"]
     end
-    (u_r, u_i) = (busbar.u_r, busbar.u_i)
     (i_r, i_i) = (busbar.i_r, busbar.i_i)
     u2 = u_r^2 + u_i^2
     # the busbar current flows from the network into the bus, against the injection
@@ -257,7 +257,7 @@ external_inputs(_) = Pair{Symbol,VIndex}[]
         injection = [Pinj ~ -(u_r*i_r + u_i*i_i)*Sbase/Sn,
                      Qinj ~ -(u_i*i_r - u_r*i_i)*Sbase/Sn]
     end
-    eqs = [umag ~ sqrt(u2); uarg ~ atan(u_i, u_r); injection]
+    eqs = [u_r ~ busbar.u_r; u_i ~ busbar.u_i; umag ~ sqrt(u2); injection]
     System(eqs, t, vars, params; name, systems=[busbar, systembase])
 end
 
@@ -272,9 +272,9 @@ end
         Pinj(t), [guess=0, description="Active power injection [pu on Sn]"]
         Qinj(t), [guess=0, description="Reactive power injection [pu on Sn]"]
         umag(t), [description="Voltage magnitude at the terminal [pu]"]
-        uarg(t), [description="Voltage angle at the terminal [rad]"]
+        u_r(t), [description="Voltage at the terminal, real part [pu]"]
+        u_i(t), [description="Voltage at the terminal, imaginary part [pu]"]
     end
-    (u_r, u_i) = (terminal.u_r, terminal.u_i)
     (i_r, i_i) = (terminal.i_r, terminal.i_i)
     u2 = u_r^2 + u_i^2
     if current_form
@@ -285,6 +285,6 @@ end
         injection = [Pinj ~ (u_r*i_r + u_i*i_i)*Sbase/Sn,
                      Qinj ~ (u_i*i_r - u_r*i_i)*Sbase/Sn]
     end
-    eqs = [umag ~ sqrt(u2); uarg ~ atan(u_i, u_r); injection]
+    eqs = [u_r ~ terminal.u_r; u_i ~ terminal.u_i; umag ~ sqrt(u2); injection]
     System(eqs, t, vars, params; name, systems=[terminal])
 end

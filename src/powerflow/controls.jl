@@ -22,16 +22,17 @@ function spec_model(ctrl::δControl; name)
     attach = (cf, ns) -> add_pfcallback!(cf, δControlLimiter(Symbol(ns), members))
     setmetadata(model, ComponentPostprocessing, attach)
 end
-control_ties(::δControl, model, busbar) = [model.uarg ~ busbar.u_arg]
+control_ties(::δControl, model, busbar) = [model.u_r ~ busbar.u_r, model.u_i ~ busbar.u_i]
 
 # ΔP holds the angle of the bus at δ. The members read ΔP, so it has to stay a state.
 @cached_component function δControlModel(; name)
     params = @parameters δ [description="Angle of the bus, the reference of the network [rad]"]
     vars = @variables begin
-        uarg(t), [description="Voltage angle of the bus [rad]"]
+        u_r(t), [description="Voltage of the bus, real part [pu]"]
+        u_i(t), [description="Voltage of the bus, imaginary part [pu]"]
         ΔP(t), [guess=0, irreducible=true, description="Active power mismatch per share"]
     end
-    System([0 ~ δ - uarg], t, vars, params; name)
+    System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
 end
 
 """

@@ -4,8 +4,8 @@ The P channels and the models they compile to.
 A channel brings its struct, a `spec_model` method and the model the method returns. The model
 is a cached component which uses the variables of the unit's base (`UnitBusBase` or
 `UnitInjectorBase`) by name: a P channel writes `Pinj`, a Q channel writes `Qinj`, and both may
-read `umag`, `uarg` and, for a Q channel, `Pinj`. A reference channel writes nothing, it fixes
-`uarg` or `umag` and leaves the injection free. `explicit_power` says which kind a channel is,
+read `umag`, `u_r`, `u_i` and, for a Q channel, `Pinj`. A reference channel writes nothing, it
+fixes the angle or `umag` and leaves the injection free. `explicit_power` says which kind a channel is,
 the base of the unit picks its equations by it. The fields of the channel arrive as defaults,
 so one cached system serves every value. A shared channel has no model, lowering replaces it.
 =#
@@ -106,6 +106,10 @@ explicit_power(::Refδ) = false
 
 @cached_component function RefδModel(; name)
     params = @parameters δ [description="Angle of the bus [rad]"]
-    vars = @variables uarg(t)
-    System([0 ~ δ - uarg], t, vars, params; name)
+    vars = @variables u_r(t) u_i(t)
+    System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
 end
+
+# The angle of the voltage counted from δ, in (-π, π]: the angle of u rotated back by δ. Unlike
+# `atan(u_i, u_r) - δ` it is zero only at δ itself, for any δ, and its jump lies opposite of it.
+angle_diff(δ, u_r, u_i) = atan(u_i*cos(δ) - u_r*sin(δ), u_r*cos(δ) + u_i*sin(δ))

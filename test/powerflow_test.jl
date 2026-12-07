@@ -253,7 +253,8 @@ end
 end
 
 @testset "an angle reference at any angle, layout $layout" for layout in (LAYOUTS..., :plain)
-    # the free injection of the reference must not be solved by dividing by u_r or u_i
+    # the free injection of the reference must not be solved by dividing by u_r or u_i, and an
+    # angle outside (-π, π] is just as good
     qchannels = [RefV(V=1.02), HoldQ(Q=0.3), SharedV(V=1.02), QVDroop(Q=0.3, k=5, V=1.02)]
     @testset "$(nameof(typeof(q)))" for q in qchannels
         function anglegrid(δ)
@@ -267,7 +268,7 @@ end
         end
         nw, u = anglegrid(0)
         ref = solve_powerflow(nw; verbose=false)
-        for δ in (π/2, π, -π/2)
+        for δ in (π/2, π, -π/2, 3π/2, -3π/2)
             nw, u = anglegrid(δ)
             pfs = solve_powerflow(nw; verbose=false)
             @test voltages(pfs) ≈ voltages(ref) .* cis(δ) atol=1e-10
