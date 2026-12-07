@@ -14,6 +14,7 @@ Injects `Q`.
 end
 
 spec_model(ch::HoldQ; name) = HoldQModel(; name, ch.Q)
+explicit_power(::HoldQ) = true
 
 @cached_component function HoldQModel(; name)
     params = @parameters Q [description="Reactive power injection [pu on Sn]"]
@@ -66,6 +67,7 @@ struct QGroupMember <: QChannel
 end
 
 spec_model(ch::QGroupMember; name) = QGroupMemberModel(; name, ch.Q, ch.Qshare, ch.Qlim, limit_defaults(ch.Qlim, :Q)...)
+explicit_power(::QGroupMember) = true
 external_inputs(ch::QGroupMember) = [:ΔQ => ch.source]
 
 @cached_component function QGroupMemberModel(; name, Qlim)
@@ -103,6 +105,8 @@ function spec_model(ch::HoldV; name)
     attach = (cf, ns) -> add_pfcallback!(cf, HoldVLimiter(isempty(ns) ? nothing : Symbol(ns)))
     setmetadata(model, ComponentPostprocessing, attach)
 end
+# also when pinned at a limit: the structure is built for holding V
+explicit_power(::HoldV) = false
 
 @cached_component function HoldVModel(; name, Qlim)
     @structural limit_shape(Qlim)
@@ -111,10 +115,8 @@ end
         V, [description="Voltage setpoint of the bus [pu]"]
         _Qpinned=0, [description="+1 if the unit sits at Qmax, -1 at Qmin, 0 if it holds the voltage"]
     end
-    # Qinj has to stay a state. Solved out of the current equations it would be divided by a
-    # voltage component which is zero at a flat start.
     vars = @variables begin
-        Qinj(t), [guess=0, irreducible=true, description="Reactive power injection [pu on Sn]"]
+        Qinj(t), [guess=0, description="Reactive power injection [pu on Sn]"]
         umag(t)
     end
     # One equation whose role follows the mode: a free unit holds the voltage, a pinned one sits
@@ -186,16 +188,12 @@ no other unit on the bus shares it.
 end
 
 spec_model(ch::RefV; name) = RefVModel(; name, ch.V)
+explicit_power(::RefV) = false
 
-# Qinj has to stay a state, like in HoldVModel. It does not appear in the voltage equation, so
-# `implicit_output` ties it to that equation; otherwise `umag` ends up as a further state.
 @cached_component function RefVModel(; name)
     params = @parameters V [description="Voltage magnitude of the bus [pu]"]
-    vars = @variables begin
-        Qinj(t), [guess=0, irreducible=true, description="Reactive power injection [pu on Sn]"]
-        umag(t)
-    end
-    System([0 ~ V^2 - umag^2 + implicit_output(Qinj)], t, vars, params; name)
+    vars = @variables umag(t)
+    System([0 ~ V - umag], t, vars, params; name)
 end
 
 """
@@ -215,6 +213,7 @@ function QVDroop(; Q, k, V=1, Qmin=nothing, Qmax=nothing, capability=nothing)
 end
 
 spec_model(ch::QVDroop; name) = QVDroopModel(; name, ch.Q, ch.k, ch.V, ch.Qlim, limit_defaults(ch.Qlim, :Q)...)
+explicit_power(::QVDroop) = true
 
 # The unit stays a PQ unit at its limits, the clamp only bends its Q. So nothing switches and
 # there is no pf callback.

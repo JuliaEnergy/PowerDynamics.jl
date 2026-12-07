@@ -1,5 +1,5 @@
 using PowerDynamics
-using PowerDynamics: PowerflowSpec, Refδ, HoldQ, RefV, extract_pf_carryover, canonicalize_overrides
+using PowerDynamics: PowerflowSpec, Refδ, HoldP, HoldQ, RefV, SharedV, QVDroop, extract_pf_carryover, canonicalize_overrides
 using PowerDynamics.Library: PiLine, PQConstraint, StaticShunt, ConstantYLoad
 # back with the PDL merge, see the commented testsets
 # using PowerDynamicsLibrary: OLTCTransformer, SwitchedShunt, GENCLS
@@ -250,6 +250,84 @@ end
 
     # a bus without spec or control is the vertex of the network itself
     @test pfnw[VIndex(3)] === mixed[VIndex(3)]
+end
+
+@testset "an angle reference at any angle, layout $layout" for layout in (LAYOUTS..., :plain)
+    # the free injection of the reference must not be solved by dividing by u_r or u_i
+    qchannels = [RefV(V=1.02), HoldQ(Q=0.3), SharedV(V=1.02), QVDroop(Q=0.3, k=5, V=1.02)]
+    @testset "$(nameof(typeof(q)))" for q in qchannels
+        function anglegrid(δ)
+            units = [:ref => PowerflowSpec(Refδ(; δ), q), :g => pfPV(P=0.5, V=1.01), :load => pfPQ(P=-0.8, Q=-0.2)]
+            if layout == :plain
+                nw = Network([plain_bus(i, spec) for (i, (_, spec)) in enumerate(units)], triangle())
+                nw, Dict(name => VIndex(i) for (i, (name, _)) in enumerate(units))
+            else
+                build(layout, [[unit] for unit in units])
+            end
+        end
+        nw, u = anglegrid(0)
+        ref = solve_powerflow(nw; verbose=false)
+        for δ in (π/2, π, -π/2)
+            nw, u = anglegrid(δ)
+            pfs = solve_powerflow(nw; verbose=false)
+            @test voltages(pfs) ≈ voltages(ref) .* cis(δ) atol=1e-10
+            @test injection(pfs, u[:ref]) ≈ injection(ref, u[:ref]) atol=1e-10
+        end
+    end
+end
+
+@testset "state counts" begin
+    # 2 states per bus, +1 per shared control, +1 per free injection on a satellite
+    states(pfnw, i) = Set(sym(pfnw[VIndex(i)]))
+    u = Set([:busbar₊u_r, :busbar₊u_i])
+
+    # slack, PV and PQ as plain buses
+    nw = Network([plain_bus(1, pfSlack(V=1.02)),
+                  plain_bus(2, pfPV(P=0.5, V=1.01)),
+                  plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = powerflow_model(nw)
+    @test states(pfnw, 1) == u
+    @test states(pfnw, 2) == u
+    @test states(pfnw, 3) == u
+
+    # an angle reference with fixed Q, and a droop
+    nw = Network([plain_bus(1, PowerflowSpec(Refδ(), HoldQ(Q=0.1))),
+                  plain_bus(2, PowerflowSpec(HoldP(P=0.5), QVDroop(Q=0, k=5, V=1.01))),
+                  plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = powerflow_model(nw)
+    @test states(pfnw, 1) == u
+    @test states(pfnw, 2) == u
+
+    # the same units as injectors next to loads, and a voltage group on bus 3
+    nw, _ = build(:onbus, [[:slack => pfSlack(V=1.02), :ld1 => pfPQ(P=-0.1, Q=0)],
+                           [:pv => pfPV(P=0.5, V=1.01), :ld2 => pfPQ(P=-0.1, Q=0)],
+                           [:g1 => pfPV(P=0.2, V=1.01), :g2 => pfPV(P=0.2, V=1.01), :ld3 => pfPQ(P=-0.8, Q=-0.2)]])
+    pfnw = powerflow_model(nw)
+    @test states(pfnw, 1) == u
+    @test states(pfnw, 2) == u
+    @test states(pfnw, 3) == u ∪ [:vctrl₊ΔQ]
+
+    # a distributed slack, the control sits on bus 1
+    nw = Network([plain_bus(1, pfPV(P=0.3, V=1.02, δ=0)),
+                  plain_bus(2, pfPV(P=0.5, V=1.01, Pshare=1.5)),
+                  plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = powerflow_model(nw)
+    @test states(pfnw, 1) == u ∪ [:δctrl₊ΔP]
+    @test states(pfnw, 2) == u
+
+    # satellites keep their free injections, group members and loads have none
+    nw, sat = build(:satellite, [[:slack => pfSlack(V=1.02)],
+                                 [:pv => pfPV(P=0.5, V=1.01), :ld => pfPQ(P=-0.1, Q=0)],
+                                 [:g1 => pfPV(P=0.2, V=1.01), :g2 => pfPV(P=0.2, V=1.01), :ld3 => pfPQ(P=-0.8, Q=-0.2)]])
+    pfnw = powerflow_model(nw)
+    @test states(pfnw, 1) == u
+    @test states(pfnw, 2) == u
+    @test states(pfnw, 3) == u ∪ [:vctrl₊ΔQ]
+    @test states(pfnw, sat[:slack].compidx) == Set([:Pinj, :Qinj])
+    @test states(pfnw, sat[:pv].compidx) == Set([:Qinj])
+    for name in (:ld, :g1, :g2, :ld3)
+        @test isempty(states(pfnw, sat[name].compidx))
+    end
 end
 
 @testset "a satellite with several injectors" begin

@@ -16,7 +16,7 @@ function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
 
     # STAGE 2: Get the MTK representation of that bus
     if spec.base isa PowerflowSpec
-        basesys = unit_bus(spec.base)
+        basesys = unit_bus(spec.base; current_source)
     else
         basesys = bus_system(basemodel)
         if isnothing(basesys)
@@ -27,7 +27,7 @@ function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
     # STAGE 3: Replace injectors by name (either by resolved spec or provided MTK-System)
     sys = basesys
     for (name, inj) in spec.replacements
-        injector = inj isa System ? inj : unit_injector(inj; name)
+        injector = inj isa System ? inj : unit_injector(inj; name, current_source)
         sys = replace_injector(sys, injector; warn)
     end
 
@@ -178,16 +178,22 @@ end
 
 # The bus of a unit which replaces the whole vertex. The unit has no namespace of its own.
 # Without an Sn of its own (`nothing`) the unit follows the system base.
-function unit_bus(inj::PowerflowSpec)
-    base = UnitBusBase(; name=:bus, inj.Sn)
+function unit_bus(inj::PowerflowSpec; current_source)
+    current_form = current_source || explicit_power(inj)
+    base = UnitBusBase(; name=:bus, current_form, inj.Sn)
     stack_channels(base, inj)
 end
 
 # the injector of a unit which replaces the terminal `name` of a bus
-function unit_injector(inj::PowerflowSpec; name)
-    base = UnitInjectorBase(; name, inj.Sn)
+function unit_injector(inj::PowerflowSpec; name, current_source)
+    current_form = current_source || explicit_power(inj)
+    base = UnitInjectorBase(; name, current_form, inj.Sn)
     stack_channels(base, inj)
 end
+
+# A unit whose channels give both P and Q explicitly. Its current then follows from the
+# injection, otherwise the current is what the rest of the bus leaves over.
+explicit_power(inj::PowerflowSpec) = explicit_power(inj.p) && explicit_power(inj.q)
 
 # The base model and the two channel models share the variables `Pinj`, `Qinj`, `umag` and
 # `uarg` by name, so `extend` stacks them into one system with the name of the base.
@@ -226,7 +232,7 @@ external_inputs(_) = Pair{Symbol,VIndex}[]
 # A bus with the injection `Pinj + jQinj` (pu of Sn) as its only injection. It offers the bus
 # voltage as `umag` and `uarg` to the channels. The busbar has no terminal here: its current is
 # the injection directly.
-@cached_component function UnitBusBase(; name)
+@cached_component function UnitBusBase(; name, current_form)
     busbar = BusBase(; name=:busbar)
     systembase = SystemBase(; name=:systembase)
     params = @parameters begin
@@ -234,41 +240,51 @@ external_inputs(_) = Pair{Symbol,VIndex}[]
         Sn, [initf_weak = Sbase, description="Power base of the injector [MVA]"]
     end
     vars = @variables begin
-        Pinj(t), [description="Active power injection [pu on Sn]"]
-        Qinj(t), [description="Reactive power injection [pu on Sn]"]
+        Pinj(t), [guess=0, description="Active power injection [pu on Sn]"]
+        Qinj(t), [guess=0, description="Reactive power injection [pu on Sn]"]
         umag(t), [description="Voltage magnitude at the bus [pu]"]
         uarg(t), [description="Voltage angle at the bus [rad]"]
     end
     (u_r, u_i) = (busbar.u_r, busbar.u_i)
+    (i_r, i_i) = (busbar.i_r, busbar.i_i)
     u2 = u_r^2 + u_i^2
-    (p, q) = (Pinj*Sn/Sbase, Qinj*Sn/Sbase)
     # the busbar current flows from the network into the bus, against the injection
-    eqs = [umag ~ sqrt(u2),
-           uarg ~ atan(u_i, u_r),
-           busbar.i_r ~ -(p*u_r + q*u_i)/u2,
-           busbar.i_i ~ -(p*u_i - q*u_r)/u2]
+    if current_form
+        (p, q) = (Pinj*Sn/Sbase, Qinj*Sn/Sbase)
+        injection = [i_r ~ -(p*u_r + q*u_i)/u2,
+                     i_i ~ -(p*u_i - q*u_r)/u2]
+    else
+        injection = [Pinj ~ -(u_r*i_r + u_i*i_i)*Sbase/Sn,
+                     Qinj ~ -(u_i*i_r - u_r*i_i)*Sbase/Sn]
+    end
+    eqs = [umag ~ sqrt(u2); uarg ~ atan(u_i, u_r); injection]
     System(eqs, t, vars, params; name, systems=[busbar, systembase])
 end
 
 # The same as an injector: the injection `Pinj + jQinj` (pu of Sn) goes through a terminal.
-@cached_component function UnitInjectorBase(; name)
+@cached_component function UnitInjectorBase(; name, current_form)
     terminal = Terminal(; name=:terminal)
     params = @parameters begin
         Sbase, [bound_to = :systembase₊Sbase, description="System power base [MVA]"]
         Sn, [initf_weak = Sbase, description="Power base of the injector [MVA]"]
     end
     vars = @variables begin
-        Pinj(t), [description="Active power injection [pu on Sn]"]
-        Qinj(t), [description="Reactive power injection [pu on Sn]"]
+        Pinj(t), [guess=0, description="Active power injection [pu on Sn]"]
+        Qinj(t), [guess=0, description="Reactive power injection [pu on Sn]"]
         umag(t), [description="Voltage magnitude at the terminal [pu]"]
         uarg(t), [description="Voltage angle at the terminal [rad]"]
     end
     (u_r, u_i) = (terminal.u_r, terminal.u_i)
+    (i_r, i_i) = (terminal.i_r, terminal.i_i)
     u2 = u_r^2 + u_i^2
-    (p, q) = (Pinj*Sn/Sbase, Qinj*Sn/Sbase)
-    eqs = [umag ~ sqrt(u2),
-           uarg ~ atan(u_i, u_r),
-           terminal.i_r ~ (p*u_r + q*u_i)/u2,
-           terminal.i_i ~ (p*u_i - q*u_r)/u2]
+    if current_form
+        (p, q) = (Pinj*Sn/Sbase, Qinj*Sn/Sbase)
+        injection = [i_r ~ (p*u_r + q*u_i)/u2,
+                     i_i ~ (p*u_i - q*u_r)/u2]
+    else
+        injection = [Pinj ~ (u_r*i_r + u_i*i_i)*Sbase/Sn,
+                     Qinj ~ (u_i*i_r - u_r*i_i)*Sbase/Sn]
+    end
+    eqs = [umag ~ sqrt(u2); uarg ~ atan(u_i, u_r); injection]
     System(eqs, t, vars, params; name, systems=[terminal])
 end

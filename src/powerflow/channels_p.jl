@@ -2,10 +2,12 @@
 The P channels and the models they compile to.
 
 A channel brings its struct, a `spec_model` method and the model the method returns. The model
-is a cached component which uses the variables of `InjectorBaseModel` by name: a P channel writes
-`Pinj`, a Q channel writes `Qinj`, and both may read `umag`, `uarg` and, for a Q channel, `Pinj`.
-The fields of the channel arrive as defaults, so one cached system serves every value. A shared
-channel has no model, lowering replaces it.
+is a cached component which uses the variables of the unit's base (`UnitBusBase` or
+`UnitInjectorBase`) by name: a P channel writes `Pinj`, a Q channel writes `Qinj`, and both may
+read `umag`, `uarg` and, for a Q channel, `Pinj`. A reference channel writes nothing, it fixes
+`uarg` or `umag` and leaves the injection free. `explicit_power` says which kind a channel is,
+the base of the unit picks its equations by it. The fields of the channel arrive as defaults,
+so one cached system serves every value. A shared channel has no model, lowering replaces it.
 =#
 
 """
@@ -18,6 +20,7 @@ Injects `P`.
 end
 
 spec_model(ch::HoldP; name) = HoldPModel(; name, ch.P)
+explicit_power(::HoldP) = true
 
 @cached_component function HoldPModel(; name)
     params = @parameters P [description="Active power injection [pu on Sn]"]
@@ -60,6 +63,7 @@ struct PGroupMember <: PChannel
 end
 
 spec_model(ch::PGroupMember; name) = PGroupMemberModel(; name, ch.P, ch.Pshare, ch.Plim, limit_defaults(ch.Plim, :P)...)
+explicit_power(::PGroupMember) = true
 external_inputs(ch::PGroupMember) = [:ΔP => ch.source]
 
 # ΔP has no equation here, it arrives as an external input. A unit at a limit is pinned there by
@@ -98,9 +102,10 @@ shares it.
 end
 
 spec_model(ch::Refδ; name) = RefδModel(; name, ch.δ)
+explicit_power(::Refδ) = false
 
 @cached_component function RefδModel(; name)
     params = @parameters δ [description="Angle of the bus [rad]"]
-    vars = @variables Pinj(t) [guess=0] uarg(t)
+    vars = @variables uarg(t)
     System([0 ~ δ - uarg], t, vars, params; name)
 end
