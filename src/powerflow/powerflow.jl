@@ -62,7 +62,7 @@ function Base.showerror(io::IO, e::PFSwitchingError)
 end
 
 """
-    powerflow_model(nw::Network; external_angle_ref=false, warn=true) -> Network
+    powerflow_model(nw::Network; external_angle_ref=false, warn=true, sparse=nothing) -> Network
 
 The powerflow network of `nw`. It is just another NetworkDynamics `Network` on
 the same graph, derived from the dynamic one: dynamic models are replaced by
@@ -95,8 +95,13 @@ limits, see [`PowerflowSpec`](@ref).
 - `external_angle_ref=false`: set to `true` if a model of your own fixes the angle. Otherwise a
   network in which no preset fixes the angle warns.
 - `warn=true`: `false` silences all warnings
+- `sparse=nothing`: whether the network gets a sparse jacobian prototype, with one present
+  [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) picks a sparse-aware solver.
+  `nothing` means auto: true for more than 50 buses false otherwise.
 """
-function powerflow_model(nw::Network; external_angle_ref=false, warn=true)
+function powerflow_model(nw::Network; external_angle_ref=false, warn=true, sparse=nothing)
+    sparse = isnothing(sparse) ? nv(nw) > 50 : sparse
+
     check_init_style(nw)
     recipes = extract_recipes(nw)
     recipes = lower_specs(nw, recipes; external_angle_ref, warn)
@@ -117,7 +122,17 @@ function powerflow_model(nw::Network; external_angle_ref=false, warn=true)
         end
         pfm
     end
-    Network(nw.im.g, vfs, efs; check_graphelement=false)
+    pfnw = Network(nw.im.g, vfs, efs; check_graphelement=false)
+
+    if sparse
+        try
+            # the forward-diff check of the pattern costs more than the tracing itself
+            set_jac_prototype!(pfnw; check=false, warn)
+        catch e
+            warn && @warn "Could not set sparse jacobian prototype for powerflow model! Falling back to dense solver. Error: $e"
+        end
+    end
+    pfnw
 end
 
 # The powerflow reads the defaults of a component as the model. A component in the traditional

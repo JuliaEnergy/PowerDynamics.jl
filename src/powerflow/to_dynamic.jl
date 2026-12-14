@@ -3,10 +3,10 @@ initialize_from_pf_docstring = raw"""
         nw::Network;
         verbose = true,
         subverbose = false,
-        pfnw = powerflow_model(nw),
+        sparsepf = nothing, # nothing -> true for large nw
+        pfnw = powerflow_model(nw; sparse=sparsepf),
         pfs0 = powerflow_start(pfnw),
         pfs = solve_powerflow(nw; pfnw, pfs0, verbose),
-        sparsepf = nv(nw) > 50,
         carryover = true,
         check = :error,
         default_overrides = Dict(),
@@ -89,7 +89,7 @@ function _init_from_pf(
     pfnw = nothing,
     pfs0 = nothing,
     pfs = nothing,
-    sparsepf = nv(nw) > 50,
+    sparsepf = nothing,
     carryover = true,
     check = :error,
     default_overrides = Dict(),
@@ -120,7 +120,7 @@ function _init_from_pf(
     check_init_style(nw)
 
     if isnothing(pfs)
-        pfnw = isnothing(pfnw) ? powerflow_model(nw) : pfnw
+        pfnw = isnothing(pfnw) ? powerflow_model(nw; sparse=sparsepf) : pfnw
         pfs0 = isnothing(pfs0) ? powerflow_start(pfnw) : pfs0
         pfs = solve_powerflow(nw; pfnw, pfs0, verbose, sparse=sparsepf, check)
     else

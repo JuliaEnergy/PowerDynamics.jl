@@ -1,12 +1,12 @@
 """
     solve_powerflow(
         nw;
-        pfnw=powerflow_model(nw),
+        sparse=nothing, # nothing -> true for large nw
+        pfnw=powerflow_model(nw; sparse),
         pfs0=powerflow_start(pfnw),
         tol=1e-8, maxswitch=100,
         verbose=true, check=:error, warn=true, external_angle_ref=false,
         alg=nothing,
-        sparse=nv(pfnw) > 50,
         kwargs...,
     )
 
@@ -40,19 +40,18 @@ for their limits.
 - `warn`: `false` silences the warnings of building `pfnw` and of the solve
 - `external_angle_ref`: see [`powerflow_model`](@ref)
 - `alg`: nonlinear solver algorithm, if `nothing` [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) chooses
-- `sparse`: whether to compute a sparse jacobian prototype, with a prototype present
-  `find_fixpoint` picks a sparse-aware solver
+- `sparse`: passed to [`powerflow_model`](@ref) for the default `pfnw`, a given `pfnw` keeps
+  its jacobian prototype or the lack of one
 - the remaining keywords go to `find_fixpoint`
 """
 function solve_powerflow(
     nw;
-    warn=true, external_angle_ref=false, # read below
-    pfnw=powerflow_model(nw; external_angle_ref, warn),
+    warn=true, external_angle_ref=false, sparse=nothing, # read below
+    pfnw=powerflow_model(nw; external_angle_ref, warn, sparse),
     pfs0=powerflow_start(pfnw),
     tol=1e-8, maxswitch=100,
     verbose=true, check=:error,
     alg=nothing,
-    sparse=nv(pfnw) > 50,
     kwargs...,
 )
     vidxs = [VIndex(i) for (i, c) in pairs(pfnw.im.vertexm) if has_pfcallback(c)]
@@ -70,13 +69,10 @@ function solve_powerflow(
     check_pshares(pfs)
     check_qshares(pfs, switching)
 
-    if sparse && isnothing(pfnw.jac_prototype)
-        try
-            # the forward-diff check of the pattern costs more than the tracing itself
-            set_jac_prototype!(pfnw; check=false, warn)
-        catch e
-            warn && @warn "Could not set sparse jacobian prototype for powerflow model! Falling back to dense solver. Error: $e"
-        end
+    if warn && sparse === true && isnothing(pfnw.jac_prototype)
+        @warn "sparse=true only applies to the pfnw built by solve_powerflow. The given pfnw \
+               has no jacobian prototype, so the solve is dense. Set one with \
+               set_jac_prototype!(pfnw)."
     end
     # the callbacks look at a solution, so the network as given has to solve first
     pfs = find_fixpoint(pfnw, pfs; alg, tol, kwargs...)
