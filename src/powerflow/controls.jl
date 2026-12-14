@@ -11,7 +11,7 @@ powerflow callback. The pass which forms its group is in lowering.jl.
 
 # The control of the distributed slack. It sits on the bus whose angle is the reference of the
 # network; `members` are the units which read its ΔP.
-struct δControl <: PfControl
+struct δControl <: PFControl
     δ::Float64
     members::Vector{VIndex}
 end
@@ -106,7 +106,7 @@ end
 
 # The control of a voltage group. It sits on the bus whose voltage it holds; `members` are the
 # units which read its ΔQ.
-struct VControl <: PfControl
+struct VControl <: PFControl
     V::Float64
     members::Vector{VIndex}
 end

@@ -61,7 +61,7 @@ abstract type PChannel end
 abstract type QChannel end
 
 # The control of a group. It is no part of an injector: it sits on a bus as a model of its own.
-abstract type PfControl end
+abstract type PFControl end
 
 """
     PowerflowSpec(p, q; Sn=nothing)
@@ -105,21 +105,21 @@ PowerflowSpec(p, q; Sn=nothing) = PowerflowSpec(p, q, isnothing(Sn) ? nothing : 
 const Replacements = Vector{Pair{Symbol,Union{PowerflowSpec,System}}}
 
 """
-    VertexSpec(base, replacements, controls)
+    PFRecipe(base, replacements, controls)
 
-The static side of a vertex, what lowering works on and the powerflow model is compiled from,
-next to the dynamic model. It is lifted from the `:pfmodel` metadata once, nothing reads that
-metadata afterwards.
+How to get the powerflow model of a vertex from its dynamic model. It is made from the
+`:pfmodel` metadata once, nothing reads that metadata afterwards. Lowering works on the specs
+inside the recipes, and `build_pfmodel` then follows each recipe.
 
 `base` is what the powerflow model starts from: `nothing` for the dynamic model itself, an
 explicit powerflow model, or a `PowerflowSpec` which replaces the whole vertex. The base is then
 modified: `replacements` swap injectors of the base by name, each for a spec or an injector
 model (a `System`), and `controls` are added on top, as `name => control`.
 """
-struct VertexSpec
+struct PFRecipe
     base::Union{Nothing,VertexModel,PowerflowSpec}
     replacements::Replacements
-    controls::Vector{Pair{Symbol,PfControl}}
+    controls::Vector{Pair{Symbol,PFControl}}
 end
 
 # A unit is referred to like a subsystem in ND: `VIndex(vertex, terminal)` for a unit which

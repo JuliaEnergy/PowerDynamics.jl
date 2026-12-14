@@ -1,16 +1,16 @@
-# The powerflow model of a vertex from its lowered spec and its dynamic model `vm`: the base, its
-# injectors replaced, the controls added on top. A compiled base is only taken apart if one of
-# these changes it, otherwise the powerflow model is a copy of it.
-function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
-    if spec.base isa PowerflowSpec && !isempty(spec.replacements)
-        error("The bus $(vm.name) is replaced as a whole by a powerflow spec, so its injectors $(join(first.(spec.replacements), ", ")) cannot be replaced on top.")
+# The powerflow model of a vertex, built from its lowered recipe and its dynamic model `vm`: the
+# base, its injectors replaced, the controls added on top. A compiled base is only taken apart if
+# one of these changes it, otherwise the powerflow model is a copy of it.
+function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
+    if recipe.base isa PowerflowSpec && !isempty(recipe.replacements)
+        error("The bus $(vm.name) is replaced as a whole by a powerflow spec, so its injectors $(join(first.(recipe.replacements), ", ")) cannot be replaced on top.")
     end
 
     # STAGE 1: The base model
-    basemodel = spec.base isa VertexModel ? spec.base : vm
+    basemodel = recipe.base isa VertexModel ? recipe.base : vm
 
     # if nothing changes the base, the compiled model is copied (this avoids re-building)
-    if !(spec.base isa PowerflowSpec) && isempty(spec.replacements) && isempty(spec.controls)
+    if !(recipe.base isa PowerflowSpec) && isempty(recipe.replacements) && isempty(recipe.controls)
         pfm = copy(basemodel)
         # without the init result, so the powerflow starts from the model as it was set up
         NetworkDynamics.delete_init_snapshot!(pfm)
@@ -18,8 +18,8 @@ function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
     end
 
     # STAGE 2: Get the MTK representation of that bus
-    if spec.base isa PowerflowSpec
-        basesys = unit_bus(spec.base; current_source)
+    if recipe.base isa PowerflowSpec
+        basesys = unit_bus(recipe.base; current_source)
     else
         basesys = bus_system(basemodel)
         if isnothing(basesys)
@@ -29,25 +29,25 @@ function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
 
     # STAGE 3: Replace injectors by name (either by resolved spec or provided MTK-System)
     sys = basesys
-    for (name, inj) in spec.replacements
+    for (name, inj) in recipe.replacements
         injector = inj isa System ? inj : unit_injector(inj; name, current_source)
         sys = replace_injector(sys, injector; warn)
     end
 
     # STAGE 4: add controls on top of fixed MTK system
-    sys = add_controls(sys, spec.controls)
+    sys = add_controls(sys, recipe.controls)
     
     # STAGE 5: compile bus
-    inputs = external_inputs(spec)
+    inputs = external_inputs(recipe)
     extin = isempty(inputs) ? nothing : inputs
     pfm = compile_bus(sys; name=vm.name, current_source, extin)
 
     # STAGE 6: carry over what still applies from the base model
-    if spec.base isa PowerflowSpec
+    if recipe.base isa PowerflowSpec
         # full replacement, only bases carry over
         carry_over_shared_symmetadata!(pfm, basemodel; shared=[:busbar, :systembase])
     else
-        replaced = first.(spec.replacements)
+        replaced = first.(recipe.replacements)
         carry_over_symmetadata!(pfm, basemodel; replaced)
         carry_over_formulas!(pfm, basemodel; replaced)
         warn && warn_handmade_pfcallbacks(basemodel)
@@ -220,9 +220,9 @@ end
 
 # The external inputs of the units of a vertex. A channel which reads something from another
 # vertex names it with a method of its own; the namespace of the unit is added here.
-function external_inputs(spec::VertexSpec)
-    inputs = Pair{Symbol,VIndex}[external_inputs(spec.base)...]
-    for (key, inj) in spec.replacements
+function external_inputs(recipe::PFRecipe)
+    inputs = Pair{Symbol,VIndex}[external_inputs(recipe.base)...]
+    for (key, inj) in recipe.replacements
         namespaced = [with_namespace(key, s) => src for (s, src) in external_inputs(inj)]
         append!(inputs, namespaced)
     end

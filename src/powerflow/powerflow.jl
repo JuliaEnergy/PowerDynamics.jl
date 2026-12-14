@@ -98,10 +98,11 @@ limits, see [`PowerflowSpec`](@ref).
 """
 function powerflow_model(nw::Network; external_angle_ref=false, warn=true)
     check_init_style(nw)
-    lowered = lower_specs(nw; external_angle_ref, warn)
-    vfs = map(eachindex(lowered)) do i
+    recipes = extract_recipes(nw)
+    recipes = lower_specs(nw, recipes; external_angle_ref, warn)
+    vfs = map(eachindex(recipes)) do i
         # a satellite sits on a loopback edge, so it has to output current
-        compile_spec(lowered[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)
+        build_pfmodel(recipes[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)
     end
     efs = map(nw.im.edgem) do em
         # a copy without the init result, like the vertices

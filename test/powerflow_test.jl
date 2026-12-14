@@ -143,11 +143,13 @@ end
     @test_logs (:warn, r"δ of VIndex\(5\) is dropped") lower([1 => pfSlack(V=1.02), 2 => pfPV(P=0.2, V=1.01, δ=0),
                                                              3 => pfPQ(P=-0.8, Q=-0.2)])
 
-    # two islands
-    vms = [plain_bus(1, pfSlack(V=1)), plain_bus(2, pfPQ(P=-0.1, Q=0)),
-           plain_bus(3, pfSlack(V=1)), plain_bus(4, pfPQ(P=-0.1, Q=0))]
-    islands = Network(vms, [line(1, 2), line(3, 4)])
-    @test_throws "several islands" powerflow_model(islands)
+    # two islands: a slack in each is fine, a distributed slack is not
+    islands(a, b) = Network([plain_bus(1, a), plain_bus(2, pfPQ(P=-0.1, Q=0)),
+                             plain_bus(3, b), plain_bus(4, pfPQ(P=-0.1, Q=0))],
+                            [line(1, 2), line(3, 4)])
+    @test powerflow_model(islands(pfSlack(V=1), pfSlack(V=1)); warn=false) isa Network
+    distributed = islands(pfPV(P=0.1, V=1, δ=0), pfPV(P=0.1, V=1))
+    @test_throws "several islands" powerflow_model(distributed; warn=false)
 
     # nobody taking the mismatch is caught before the solve
     nw, u = build(:satellite, [[:a => pfPV(P=0.3, V=1.02, δ=0)], [:b => pfPV(P=0.2, V=1.01)], [:ld => pfPQ(P=-0.8, Q=-0.2)]])
