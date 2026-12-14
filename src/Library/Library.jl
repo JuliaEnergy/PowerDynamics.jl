@@ -135,7 +135,7 @@ Slack bus with differential voltage states, holding voltage constant via zero de
 
 $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
 """
-function SlackDifferential(; name=:slackdiff, u_init_r=1, u_init_i=0, defaults...)
+@component function SlackDifferential(; name=:slackdiff, u_init_r=1, u_init_i=0, defaults...)
     @named busbar = BusBase()
     @named systembase = SystemBase()
     params = @parameters begin

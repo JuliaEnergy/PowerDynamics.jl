@@ -190,3 +190,21 @@ function ref_source_file(f, line)
     end
     doctext
 end
+
+"""
+    system_constructor(sys::System)
+
+The `@component` function or `@mtkmodel` a system was built with, `nothing` if that is not
+known. Compare the result with `===`.
+"""
+function system_constructor(sys::System)
+    gui = ModelingToolkitBase.get_gui_metadata(sys)
+    if isnothing(gui)
+        nothing
+    elseif isdefined(gui.type.mod, gui.type.name)
+        getglobal(gui.type.mod, gui.type.name)
+    else
+        # defined in a local scope, the name has no binding in its module
+        nothing
+    end
+end

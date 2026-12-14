@@ -1,6 +1,7 @@
 using PowerDynamics
 using PowerDynamics: PowerflowSpec, Refδ, HoldP, HoldQ, RefV, SharedV, QVDroop, pf_overrides, canonicalize_overrides
 using PowerDynamics.Library: PiLine, PQConstraint, StaticShunt, ConstantYLoad
+using PowerDynamics.Library: SlackAlgebraic, SlackDifferential, VariableFrequencySlack, UrUiConstraint, VδConstraint
 # back with the PDL merge, see the commented testsets
 # using PowerDynamicsLibrary: OLTCTransformer, SwitchedShunt, GENCLS
 using NetworkDynamics
@@ -218,6 +219,41 @@ end
     nw = hub_network([2 => pfPV(P=0.2, V=1.01), 2 => pfPV(P=0.3, V=1.01)]; hubs)
     pfs = solve_powerflow(nw; external_angle_ref=true, verbose=false)
     @test voltages(pfs) ≈ voltages(collapsed()) atol=1e-10
+end
+
+@testset "slack models of the library fix the angle" begin
+    grid(slackbus) = Network([slackbus, plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+
+    # the buses are built outside of @test_logs, @mtkmodel warns about its deprecation in CI
+    algebraic = compile_bus(SlackAlgebraic(; name=:slack); vidx=1)
+    injector = compile_bus(MTKBus(UrUiConstraint(; name=:c)); vidx=1, c₊u_r=1, c₊u_i=0)
+    variable = compile_bus(VariableFrequencySlack(; name=:slack); vidx=1, V=1)
+    for slackbus in (algebraic, injector, variable)
+        @test PowerDynamics.is_explicit_slack(slackbus)
+        nw = grid(slackbus)
+        @test_logs powerflow_model(nw)
+        pfs = solve_powerflow(nw; verbose=false)
+        @test pfs.v[1, :busbar₊u_mag] ≈ 1
+    end
+
+    # a slack injector as replacement
+    replaced = compile_bus(MTKBus(PQConstraint(; P=0, Q=0, name=:x)); vidx=1)
+    set_pfmodel!(replaced, :x => VδConstraint(; V=1, δ=0, name=:x))
+    @test_logs powerflow_model(grid(replaced))
+
+    # counts, but leaves the voltage free in the powerflow
+    differential = compile_bus(SlackDifferential(; name=:slack); vidx=1)
+    @test_logs (:warn, r"SlackDifferential") powerflow_model(grid(differential))
+    @test !PowerDynamics.is_explicit_slack(plain_bus(1, pfSlack(V=1)))
+
+    second = compile_bus(SlackAlgebraic(; name=:slack); vidx=3)
+    nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01)), second], triangle())
+    @test_logs (:warn, r"2 angle references") powerflow_model(nw)
+
+    # a declared δ goes, the slack model takes the active power
+    nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01, δ=0)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = @test_logs (:warn, r"has a slack") powerflow_model(nw)
+    @test !(:δctrl₊δ in psym(pfnw[VIndex(2)]))
 end
 
 @testset "a loopback edge needs a loopback edge as powerflow model" begin

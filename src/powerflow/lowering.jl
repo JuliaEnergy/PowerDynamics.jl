@@ -65,10 +65,12 @@ function check_references(nw, recipes; external_angle_ref, warn)
     units = network_units(recipes)
     unitidx = first.(units)
 
-    angles = findall(((_, inj),) -> inj.p isa Refδ, units)
+    refs = unitidx[findall(((_, inj),) -> inj.p isa Refδ, units)]
+    explicit = explicit_slacks(nw, recipes)
+    angles = [refs; explicit]
     slacks = [ctrl for recipe in recipes for (_, ctrl) in recipe.controls if ctrl isa δControl]
     if warn && length(angles) > 1
-        @warn "The network has $(length(angles)) angle references $(join(unitidx[angles], ", ")), usually there is one."
+        @warn "The network has $(length(angles)) angle references $(join(angles, ", ")), usually there is one."
     elseif warn && isempty(angles) && isempty(slacks) && !external_angle_ref
         @warn "No unit fixes the angle: the network has no pfSlack and no unit declares δ. Declare δ on one PV unit for a distributed slack, add a pfSlack, or pass external_angle_ref=true if a model of your own fixes the angle."
     end
@@ -81,7 +83,45 @@ function check_references(nw, recipes; external_angle_ref, warn)
             error("Units $(join(unitidx[onbus], ", ")) all fix the voltage of the same bus.")
         end
     end
+
+    # never a valid powerflow model, so this warns even with warn=false
+    for idx in explicit
+        base = something(recipes[idx.compidx].base, nw.im.vertexm[idx.compidx])
+        sys = base isa VertexModel ? bus_system(base) : nothing
+        if !isnothing(sys) && system_constructor(sys) === Library.SlackDifferential
+            @warn "$(base.name) is a SlackDifferential, which is no valid powerflow model: its \
+                   voltage is free in the powerflow. Give it a pfSlack as powerflow model."
+        end
+    end
 end
+
+# The vertices whose powerflow model is a slack of the library, or has a slack among its
+# injector replacements
+function explicit_slacks(nw, recipes)
+    found = VIndex[]
+    for (i, recipe) in pairs(recipes)
+        base = isnothing(recipe.base) ? nw.im.vertexm[i] : recipe.base
+        replaced = [inj for (_, inj) in recipe.replacements]
+        if is_explicit_slack(base) || any(is_explicit_slack, replaced)
+            push!(found, VIndex(i))
+        end
+    end
+    found
+end
+# bus models and injectors of the library which fix the angle of their bus
+const SLACK_MODELS = (Library.SlackAlgebraic, Library.SlackDifferential, Library.VariableFrequencySlack,
+                      Library.UrUiConstraint, Library.VδConstraint)
+is_explicit_slack(_) = false
+function is_explicit_slack(vm::VertexModel)
+    sys = has_metadata(vm, :odesystem) ? get_metadata(vm, :odesystem) : nothing
+    if isnothing(sys)
+        false
+    else
+        injectors = filter(isinjectormodel, get_systems(sys))
+        is_explicit_slack(sys) || any(is_explicit_slack, injectors)
+    end
+end
+is_explicit_slack(sys::System) = system_constructor(sys) in SLACK_MODELS
 
 # the pass a channel or control needs before it can be compiled, nothing if it compiles as it is
 lowering_pass(_) = nothing
@@ -111,7 +151,7 @@ function slack_groups(nw, recipes; warn)
     unitidx = first.(units)
     unitbus = [_cluster_hub(nw.im, u) for (u, _) in units]
 
-    hasref = any(ch -> ch isa Refδ, channels)
+    hasref = any(ch -> ch isa Refδ, channels) || !isempty(explicit_slacks(nw, recipes))
     declared = findall(ch -> ch isa Sharedδ && !isnothing(ch.δ), channels)
     grouped = if hasref
         if warn && !isempty(declared)
