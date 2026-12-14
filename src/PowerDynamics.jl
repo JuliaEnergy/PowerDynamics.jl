@@ -10,7 +10,7 @@ using ForwardDiff: ForwardDiff
 using LinearAlgebra: LinearAlgebra
 using Graphs: nv, ne, connected_components, all_neighbors
 using ArgCheck: @argcheck
-using Setfield: @set, @set!
+using Accessors: @set
 using SymbolicIndexingInterface: SymbolicIndexingInterface as SII
 using MacroTools: postwalk, @capture
 
