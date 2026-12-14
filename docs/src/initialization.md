@@ -64,13 +64,12 @@ one:
    | [`pfSlack`](@ref) | voltage magnitude and angle | P, Q |
    | [`pfPV`](@ref) | active power and voltage magnitude | Q, angle |
    | [`pfPQ`](@ref) | active and reactive power | voltage magnitude and angle |
-   | [`pfShunt`](@ref) | a static admittance | voltage |
 
 2. **Nothing** — if the component has no dynamics of its own it is already a valid power flow
    model and is used as-is. This covers all static loads, pi-lines, transformers and the
    algebraic slack.
 
-3. A **hand-written static model** for anything the four constructors do not cover, attached
+3. A **hand-written static model** for anything the three constructors do not cover, attached
    with [`set_pfmodel!`](@ref) like any other.
 
 [`powerflow_model`](@ref) assembles the static network from those pieces. Per component it

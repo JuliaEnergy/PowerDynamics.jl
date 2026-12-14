@@ -167,13 +167,3 @@ _name_list(names) = join(first(names, 10), ", ") * (length(names) > 10 ? ", ..."
 # The explicit powerflow model of a component, or the component itself
 powerflow_model(cm::NetworkDynamics.ComponentModel) = has_pfmodel(cm) ? get_pfmodel(cm) : cm
 
-"""
-    pfShunt(; B, G=0, name=:Shunt)
-
-Create a bus with pure static shunt admittance for power flow analysis.
-"""
-function pfShunt(; B, G=0, name=:Shunt, kwargs...)
-    @named shunt = Library.StaticShunt(; B, G)
-    mtkbus = MTKBus(shunt; name)
-    compile_bus(mtkbus; kwargs...)
-end

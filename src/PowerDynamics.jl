@@ -45,7 +45,7 @@ export compile_line, compile_bus
 export simplify_mtkline, simplify_mtkbus
 include("network_components.jl")
 
-export PFProposal, PFSwitchingError, pfShunt, powerflow_model
+export PFProposal, PFSwitchingError, powerflow_model
 include("powerflow/powerflow.jl")
 
 export PowerflowSpec, pfSlack, pfPV, pfPQ

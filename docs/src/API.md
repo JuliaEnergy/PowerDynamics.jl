@@ -79,11 +79,6 @@ PowerDynamics.QVDroop
 PowerDynamics.CapabilityCurve
 ```
 
-### Power Flow Bus Types
-```@docs
-pfShunt
-```
-
 ### Power Flow Solution Functions
 ```@docs
 solve_powerflow

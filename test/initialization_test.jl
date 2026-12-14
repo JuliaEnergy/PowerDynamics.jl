@@ -427,11 +427,11 @@ end
 
         @named shunt = DynamicParallelRCShunt(R=1/0.05, B=1e-5)
         hubbus = compile_bus(MTKBus(shunt; name=:hub); vidx=2, Vbase=380)
-        set_pfmodel!(hubbus, pfShunt(G=0.05, B=1e-5))
+        set_pfmodel!(hubbus, :shunt => Library.StaticShunt(G=0.05, B=1e-5; name=:shunt))
 
         @named inj = ConstIInjector()
         satbus = compile_bus(MTKBus(inj; name=:sat); vidx=3, current_source=true)
-        set_pfmodel!(satbus, pfPQ(P=0.5, Q=0.1; current_source=true))
+        set_pfmodel!(satbus, pfPQ(P=0.5, Q=0.1))
 
         line = compile_line(MTKLine(PiLine(; name=:piline, R=0.01, X=0.1, B_src=0, B_dst=0)); src=1, dst=2)
         isnothing(Sbase_line) || set_default!(line, :systembase₊Sbase, Sbase_line)
@@ -518,7 +518,7 @@ end
     slackbus = compile_bus(SlackDifferential(name=:slack); vidx=1, pf=pfSlack(V=1))
     @named shunt = DynamicParallelRCShunt(R=1/0.05, B=1e-5)
     hubbus = compile_bus(MTKBus(shunt; name=:hub); vidx=2)
-    set_pfmodel!(hubbus, pfShunt(G=0.05, B=1e-5))
+    set_pfmodel!(hubbus, :shunt => Library.StaticShunt(G=0.05, B=1e-5; name=:shunt))
 
     @named inj = ConstIInjector()
     satbus = compile_bus(MTKBus(inj; name=:sat); vidx=3, current_source=true)
