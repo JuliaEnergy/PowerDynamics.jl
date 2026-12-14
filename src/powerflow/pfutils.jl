@@ -82,7 +82,7 @@ plausible wrong number, which is the only failure mode this check exists to catc
 function check_base_consistency(s::NWState; check=:error)
     check === :none && return nothing
     if check !== :error && check !== :warn
-        throw(ArgumentError("`check` must be one of :error, :warn or :none, got $(repr(check))."))
+        throw(ArgumentError("check must be one of :error, :warn or :none, got $(repr(check))."))
     end
     nw = extract_nw(s)
     p = pflat(s)
@@ -116,16 +116,16 @@ function check_base_consistency(s::NWState; check=:error)
     for (e, edge) in pairs(nw.im.edgevec)
         if is_loopback(nw.im.edgem[e])
             _check_matching_base!(msgs, busV[edge.src], busV[edge.dst],
-                "`busbar₊Vbase` of satellite $(_cdescr(nw, VIndex(edge.src)))",
+                "busbar₊Vbase of satellite $(_cdescr(nw, VIndex(edge.src)))",
                 "its hub $(_cdescr(nw, VIndex(edge.dst)))",
                 "the satellite sits electrically at the hub bus")
         else
             _check_matching_base!(msgs, srcV[e], busV[edge.src],
-                "`src₊Vbase` of $(_cdescr(nw, EIndex(e)))",
+                "src₊Vbase of $(_cdescr(nw, EIndex(e)))",
                 "its bus $(_cdescr(nw, VIndex(edge.src)))",
                 "implies an unintended transformer ratio and wrong SI observables")
             _check_matching_base!(msgs, dstV[e], busV[edge.dst],
-                "`dst₊Vbase` of $(_cdescr(nw, EIndex(e)))",
+                "dst₊Vbase of $(_cdescr(nw, EIndex(e)))",
                 "its bus $(_cdescr(nw, VIndex(edge.dst)))",
                 "implies an unintended transformer ratio and wrong SI observables")
         end
@@ -133,10 +133,9 @@ function check_base_consistency(s::NWState; check=:error)
 
     isempty(msgs) && return nothing
     str = "The per-unit bases of this network are inconsistent:\n" * join(msgs, "\n") * "\n\
-           Bases are copied into the components at *construction* time: set the global ones \
-           with `set_Sbase!`/`set_ωbase!` before building, or explicitly via `SystemBase(…)`, \
-           and the per-bus voltage base via `MTKBus(…; Vbase)`/`compile_bus(…; Vbase)`. \
-           Pass `check=:warn` or `check=:none` to `initialize_from_pf` to bypass this check."
+           The voltage base of a bus is set where the bus is built, with \
+           compile_bus(…; Vbase). Pass check=:warn or check=:none to initialize_from_pf or \
+           solve_powerflow to bypass this check."
     check === :error ? error(str) : @warn str
     nothing
 end
@@ -156,7 +155,7 @@ function _check_uniform_base!(msgs, nw, sym, consequence, idxs, vals)
             "$v on $(_cdescrs(nw, gidxs))"
         end
     end
-    push!(msgs, " - `$sym` differs across the network ($consequence): " * join(parts, ", "))
+    push!(msgs, " - $sym differs across the network ($consequence): " * join(parts, ", "))
 end
 function _check_matching_base!(msgs, a, b, adescr, bdescr, consequence)
     (isnothing(a) || isnothing(b) || a == b) && return msgs
