@@ -226,9 +226,11 @@ edge_models = [copy(nw[EIndex(i)]) for i in 1:ne(nw)];
 original_pfmodel = get_pfmodel(vertex_models[DROOP_BUS_IDX])
 
 # We can then use the `Bus` constructor to essentially copy the droop_bus_template
-# and adjust some properties, like the powerflow model and the vertex index.
+# and adjust some properties, like the powerflow model, the vertex index and the voltage base
+# of the bus it replaces.
 
-droop_bus = compile_bus(droop_bus_template; pf=original_pfmodel, vidx=DROOP_BUS_IDX)
+original_Vbase = get_default(vertex_models[DROOP_BUS_IDX], :busbar₊Vbase)
+droop_bus = compile_bus(droop_bus_template; pf=original_pfmodel, vidx=DROOP_BUS_IDX, busbar₊Vbase=original_Vbase)
 
 # We then replace the original bus model in the array with our droop bus and build a network again:
 
