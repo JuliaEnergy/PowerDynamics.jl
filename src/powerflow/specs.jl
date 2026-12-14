@@ -16,7 +16,8 @@ a load for example, see [`Sharedδ`](@ref). With a droop gain `k` the reactive p
 voltage, see [`QVDroop`](@ref).
 """
 function pfPQ(; P, Q, Pshare=nothing, Pmin=nothing, Pmax=nothing, k=nothing, V=1,
-              Qmin=nothing, Qmax=nothing, capability=nothing, Sn=nothing)
+              Qmin=nothing, Qmax=nothing, capability=nothing, Sn=nothing, kwargs...)
+    _refuse_compile_kw(:pfPQ, kwargs)
     p = isnothing(Pshare) ? HoldP(; P) : Sharedδ(; P, Pshare, Pmin, Pmax)
     q = isnothing(k) ? HoldQ(; Q) : QVDroop(; Q, k, V, Qmin, Qmax, capability)
     PowerflowSpec(p, q; Sn)
@@ -37,7 +38,9 @@ takes part in the distributed slack, see [`Sharedδ`](@ref). With `δ` the unit'
 angle reference of the slack.
 """
 function pfPV(; P, V, Q=0, Pshare=1, Pmin=nothing, Pmax=nothing, Qshare=1,
-              Qmin=nothing, Qmax=nothing, capability=nothing, target=:self, δ=nothing, Sn=nothing)
+              Qmin=nothing, Qmax=nothing, capability=nothing, target=:self, δ=nothing, Sn=nothing,
+              kwargs...)
+    _refuse_compile_kw(:pfPV, kwargs)
     if isnothing(Pshare) && !isnothing(δ)
         throw(ArgumentError("A unit with Pshare = nothing does not share the active power, so it cannot declare the angle δ for the distributed slack."))
     end
@@ -51,7 +54,23 @@ end
 
 Fixed voltage magnitude and angle, see [`Refδ`](@ref) and [`RefV`](@ref).
 """
-pfSlack(; V, δ=0) = PowerflowSpec(Refδ(; δ), RefV(; V))
+function pfSlack(; V, δ=0, kwargs...)
+    _refuse_compile_kw(:pfSlack, kwargs)
+    PowerflowSpec(Refδ(; δ), RefV(; V))
+end
+
+# A preset is no compiled bus, so keywords meant for compile_bus get a hint instead of a
+# MethodError. The names are in the message, since a misspelled keyword lands here too.
+function _refuse_compile_kw(preset, kwargs)
+    if !isempty(kwargs)
+        names = join(keys(kwargs), ", ")
+        throw(ArgumentError("$preset got keywords it does not take: $names. It returns a powerflow \
+                             spec, not a compiled bus, so it no longer passes keywords on to \
+                             compile_bus. Settings like current_source, assume_io_coupling or \
+                             Vbase are not needed, the powerflow builds the model to match the \
+                             dynamic bus."))
+    end
+end
 
 ####
 #### Specs
