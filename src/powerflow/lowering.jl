@@ -85,8 +85,8 @@ function check_references(nw, recipes; external_angle_ref, warn)
     end
 
     # never a valid powerflow model, so this warns even with warn=false
-    for idx in explicit
-        base = something(recipes[idx.compidx].base, nw.im.vertexm[idx.compidx])
+    for i in eachindex(recipes)
+        base = something(recipes[i].base, nw.im.vertexm[i])
         sys = base isa VertexModel ? bus_system(base) : nothing
         if !isnothing(sys) && system_constructor(sys) === Library.SlackDifferential
             @warn "$(base.name) is a SlackDifferential, which is no valid powerflow model: its \
@@ -95,33 +95,31 @@ function check_references(nw, recipes; external_angle_ref, warn)
     end
 end
 
-# The vertices whose powerflow model is a slack of the library, or has a slack among its
-# injector replacements
+# The vertices whose powerflow model fixes the angle (`AngleReference` metadata), or has such a
+# model among its injector replacements
 function explicit_slacks(nw, recipes)
     found = VIndex[]
     for (i, recipe) in pairs(recipes)
         base = isnothing(recipe.base) ? nw.im.vertexm[i] : recipe.base
-        replaced = [inj for (_, inj) in recipe.replacements]
-        if is_explicit_slack(base) || any(is_explicit_slack, replaced)
-            push!(found, VIndex(i))
+        if isempty(recipe.replacements)
+            fixes = fixes_angle(base)
+        else # some injector are replaced
+            # check each injector, either the replaced or non-replaced
+            replaced_names = first.(recipe.replacements)
+            kept = [sys for sys in get_systems(bus_system(base)) if getname(sys) ∉ replaced_names]
+            replacements = last.(recipe.replacements)
+            fixes = any(fixes_angle, vcat(kept, replacements))
         end
+        fixes && push!(found, VIndex(i))
     end
     found
 end
-# bus models and injectors of the library which fix the angle of their bus
-const SLACK_MODELS = (Library.SlackAlgebraic, Library.SlackDifferential, Library.VariableFrequencySlack,
-                      Library.UrUiConstraint, Library.VδConstraint)
-is_explicit_slack(_) = false
-function is_explicit_slack(vm::VertexModel)
-    sys = has_metadata(vm, :odesystem) ? get_metadata(vm, :odesystem) : nothing
-    if isnothing(sys)
-        false
-    else
-        injectors = filter(isinjectormodel, get_systems(sys))
-        is_explicit_slack(sys) || any(is_explicit_slack, injectors)
-    end
+# whether the model or one of its subsystems carries the AngleReference metadata
+fixes_angle(_) = false
+fixes_angle(vm::VertexModel) = has_metadata(vm, :odesystem) && fixes_angle(get_metadata(vm, :odesystem))
+function fixes_angle(sys::System)
+    ModelingToolkitBase.getmetadata(sys, AngleReference, false) || any(fixes_angle, get_systems(sys))
 end
-is_explicit_slack(sys::System) = system_constructor(sys) in SLACK_MODELS
 
 # the pass a channel or control needs before it can be compiled, nothing if it compiles as it is
 lowering_pass(_) = nothing

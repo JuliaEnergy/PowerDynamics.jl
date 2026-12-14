@@ -229,7 +229,7 @@ end
     injector = compile_bus(MTKBus(UrUiConstraint(; name=:c)); vidx=1, c₊u_r=1, c₊u_i=0)
     variable = compile_bus(VariableFrequencySlack(; name=:slack); vidx=1, V=1)
     for slackbus in (algebraic, injector, variable)
-        @test PowerDynamics.is_explicit_slack(slackbus)
+        @test PowerDynamics.fixes_angle(slackbus)
         nw = grid(slackbus)
         @test_logs powerflow_model(nw)
         pfs = solve_powerflow(nw; verbose=false)
@@ -241,10 +241,17 @@ end
     set_pfmodel!(replaced, :x => VδConstraint(; V=1, δ=0, name=:x))
     @test_logs powerflow_model(grid(replaced))
 
-    # counts, but leaves the voltage free in the powerflow
+    # a slack injector which is replaced does not count
+    swapped = compile_bus(MTKBus(UrUiConstraint(; name=:c)); vidx=1, c₊u_r=1, c₊u_i=0)
+    set_pfmodel!(swapped, :c => pfPQ(P=0.5, Q=0))
+    nw = Network([swapped, plain_bus(2, pfSlack(V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    @test_logs powerflow_model(nw)
+
+    # its voltage is free in the powerflow, so it does not count
     differential = compile_bus(SlackDifferential(; name=:slack); vidx=1)
-    @test_logs (:warn, r"SlackDifferential") powerflow_model(grid(differential))
-    @test !PowerDynamics.is_explicit_slack(plain_bus(1, pfSlack(V=1)))
+    @test !PowerDynamics.fixes_angle(differential)
+    @test_logs (:warn, r"No unit fixes the angle") (:warn, r"SlackDifferential") powerflow_model(grid(differential))
+    @test !PowerDynamics.fixes_angle(plain_bus(1, pfSlack(V=1)))
 
     second = compile_bus(SlackAlgebraic(; name=:slack); vidx=3)
     nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01)), second], triangle())
@@ -254,6 +261,29 @@ end
     nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01, δ=0)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
     pfnw = @test_logs (:warn, r"has a slack") powerflow_model(nw)
     @test !(:δctrl₊δ in psym(pfnw[VIndex(2)]))
+end
+
+@testset "a powerflow network solves again as it is" begin
+    grids = [() -> [plain_bus(1, pfSlack(V=1.02)), plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))],
+             () -> [plain_bus(1, pfPV(P=0.3, V=1.02, δ=0)), plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))]]
+    for grid in grids
+        nw = Network(grid(), triangle())
+        pfnw = powerflow_model(nw)
+        # the compiled Refδ and δControl still fix the angle, so lowering pfnw again does not warn
+        @test PowerDynamics.fixes_angle(pfnw[VIndex(1)])
+        pfs = @test_logs solve_powerflow(pfnw; verbose=false)
+        ref = solve_powerflow(nw; verbose=false)
+        @test [pfs.v[i, :busbar₊u_r] for i in 1:3] ≈ [ref.v[i, :busbar₊u_r] for i in 1:3]
+        @test [pfs.v[i, :busbar₊u_i] for i in 1:3] ≈ [ref.v[i, :busbar₊u_i] for i in 1:3]
+    end
+
+    # the jacobian prototype belongs to the network, solve_powerflow does not add one
+    nw = Network(grids[1](), triangle())
+    @test !isnothing(powerflow_model(nw; sparse=true).jac_prototype)
+    pfnw = powerflow_model(nw)
+    @test isnothing(pfnw.jac_prototype)
+    @test_logs (:warn, r"sparse=true") solve_powerflow(nw; pfnw, sparse=true, verbose=false)
+    @test isnothing(pfnw.jac_prototype)
 end
 
 @testset "a loopback edge needs a loopback edge as powerflow model" begin

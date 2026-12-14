@@ -11,7 +11,8 @@
         [terminal.u_r ~ V*cos(δ),
          terminal.u_i ~ V*sin(δ)]
     end
-    System(eqs, t, [], params; name, systems=[terminal])
+    sys = System(eqs, t, [], params; name, systems=[terminal])
+    setmetadata(sys, AngleReference, true)
 end
 
 @cached_component function UrUiConstraint(; name)
@@ -24,7 +25,8 @@ end
         terminal.u_r ~ u_r
         terminal.u_i ~ u_i
     ]
-    System(eqs, t, [], params; name, systems=[terminal])
+    sys = System(eqs, t, [], params; name, systems=[terminal])
+    setmetadata(sys, AngleReference, true)
 end
 
 @cached_component function PVConstraint(; name)

@@ -32,7 +32,8 @@ control_ties(::δControl, model, busbar) = [model.u_r ~ busbar.u_r, model.u_i ~ 
         u_i(t), [description="Voltage of the bus, imaginary part [pu]"]
         ΔP(t), [guess=0, irreducible=true, description="Active power mismatch per share"]
     end
-    System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
+    sys = System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
+    setmetadata(sys, AngleReference, true)
 end
 
 """

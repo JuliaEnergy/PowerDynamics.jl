@@ -107,7 +107,8 @@ explicit_power(::Refδ) = false
 @cached_component function RefδModel(; name)
     params = @parameters δ [description="Angle of the bus [rad]"]
     vars = @variables u_r(t) u_i(t)
-    System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
+    sys = System([0 ~ angle_diff(δ, u_r, u_i)], t, vars, params; name)
+    setmetadata(sys, AngleReference, true)
 end
 
 # The angle of the voltage counted from δ, in (-π, π]: the angle of u rotated back by δ. Unlike

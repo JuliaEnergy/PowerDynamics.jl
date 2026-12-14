@@ -1,6 +1,6 @@
 module Library
 
-using ..PowerDynamics: PowerDynamics, Terminal, BusBase, SystemBase, Ibase
+using ..PowerDynamics: PowerDynamics, Terminal, BusBase, SystemBase, Ibase, AngleReference
 using NetworkDynamics: NetworkDynamics, ComponentCondition, ComponentAffect,
                        VertexModel, VIndex, EIndex, NWState,
                        VectorContinuousComponentCallback, DiscreteComponentCallback, ComponentPostprocessing,
@@ -126,6 +126,9 @@ $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
         busbar.u_r ~ u_set_r
         busbar.u_i ~ u_set_i
     end
+    @metadata begin
+        AngleReference = true
+    end
 end
 
 """
@@ -177,6 +180,11 @@ $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
         Dt(δ) ~ ωbase*(ω - ωframe)
         busbar.u_r ~ V * cos(δ)
         busbar.u_i ~ V * sin(δ)
+    end
+    # Its angle drifts with the frequency, so it is no true angle reference. It still takes up
+    # the power balance and holds the voltage, so as powerflow model it works like a slack.
+    @metadata begin
+        AngleReference = true
     end
 end
 
