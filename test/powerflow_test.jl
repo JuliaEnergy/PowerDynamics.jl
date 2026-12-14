@@ -224,7 +224,6 @@ end
 @testset "slack models of the library fix the angle" begin
     grid(slackbus) = Network([slackbus, plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
 
-    # the buses are built outside of @test_logs, @mtkmodel warns about its deprecation in CI
     algebraic = compile_bus(SlackAlgebraic(; name=:slack); vidx=1)
     injector = compile_bus(MTKBus(UrUiConstraint(; name=:c)); vidx=1, c₊u_r=1, c₊u_i=0)
     variable = compile_bus(VariableFrequencySlack(; name=:slack); vidx=1, V=1)
