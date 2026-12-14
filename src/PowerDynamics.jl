@@ -17,7 +17,7 @@ using MacroTools: postwalk, @capture
 using ModelingToolkitBase: ModelingToolkitBase, @connector, @named, @component, extend,
                            System, getname, unknowns, get_name, t_nounits as t, Equation,
                            mtkcompile, setmetadata, get_systems, get_variables, Connection,
-                           unwrap_const
+                           unwrap_const, Flow
 # needed for @mtkmodel
 using ModelingToolkitBase: @variables, @parameters, @unpack, Num, System, Equation, connect
 using SciCompDSL: @mtkmodel

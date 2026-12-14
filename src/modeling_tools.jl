@@ -18,11 +18,14 @@ according to Kirchhoff's current law.
 
 See also: [`BusBar`](@ref), [`LineEnd`](@ref)
 """
-@connector Terminal begin
-    u_r(t), [description="d-voltage"]
-    u_i(t), [description="q-voltage"]
-    i_r(t), [guess=0, description="d-current", connect=Flow]
-    i_i(t), [guess=0, description="q-current", connect=Flow]
+@connector function Terminal(; name)
+    vars = @variables begin
+        u_r(t), [description="d-voltage"]
+        u_i(t), [description="q-voltage"]
+        i_r(t), [guess=0, description="d-current", connect=Flow]
+        i_i(t), [guess=0, description="q-current", connect=Flow]
+    end
+    System(Equation[], t, vars, []; name)
 end
 
 ####
