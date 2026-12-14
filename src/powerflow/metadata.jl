@@ -28,40 +28,43 @@ get_pfmodel(nw::Network, idx::NetworkDynamics.VCIndex) = get_pfmodel(getcomp(nw,
 get_pfmodel(nw::Network, idx::NetworkDynamics.ECIndex) = get_pfmodel(getcomp(nw, idx))
 
 """
-    set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
-    set_pfmodel!(nw::Network, idx::Union{VIndex,EIndex}, model)
+    set_pfmodel!(c::NetworkDynamics.ComponentModel, pfmodel; warn=true)
+    set_pfmodel!(nw::Network, idx::Union{VIndex,EIndex}, pfmodel; warn=true)
 
 Sets what the power flow model of `c` is made of, overwriting any existing one.
 
-To replace the whole component, `model` is
+To replace the whole component, `pfmodel` is
 - an explicit power flow model (i.e. a different `ComponentModel`), or
 - a [`PowerflowSpec`](@ref).
 
-To replace single injectors of a bus and keep the rest of it, `model` is
+To replace single injectors of a bus and keep the rest of it, `pfmodel` is
 `name => replacement` (or a vector of such pairs). The injector is addressed by the name of
 the subcomponent, and its replacement is
 - a different [injector model](@ref Injector-Interface) (a `System` of the same name), or
 - a `PowerflowSpec`.
 
+An explicit model warns if its inputs and outputs or its per-unit bases differ from those of `c`;
+`warn=false` silences that.
+
 See also [`delete_pfmodel!`](@ref), [`get_pfmodel`](@ref).
 """
-function set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
-    if model isa NetworkDynamics.ComponentModel
-        check_pfmodel(model, c)
-        set_metadata!(c, :pfmodel, model)
-    elseif model isa PowerflowSpec
-        set_metadata!(c, :pfmodel, model)
-    elseif model isa Pair
-        set_pfmodel!(c, [model]) # check is called in second round
-    elseif model isa AbstractVector
-        _check_replacements(c, model)
-        set_metadata!(c, :pfmodel, Replacements(model))
+function set_pfmodel!(c::NetworkDynamics.ComponentModel, pfmodel; warn=true)
+    if pfmodel isa NetworkDynamics.ComponentModel
+        warn && check_pfmodel(pfmodel, c)
+        set_metadata!(c, :pfmodel, pfmodel)
+    elseif pfmodel isa PowerflowSpec
+        set_metadata!(c, :pfmodel, pfmodel)
+    elseif pfmodel isa Pair
+        set_pfmodel!(c, [pfmodel]) # check is called in second round
+    elseif pfmodel isa AbstractVector
+        _check_replacements(c, pfmodel)
+        set_metadata!(c, :pfmodel, Replacements(pfmodel))
     else
-        error("The powerflow model of $(c.name) cannot be a $(typeof(model)).")
+        error("The powerflow model of $(c.name) cannot be a $(typeof(pfmodel)).")
     end
 end
-set_pfmodel!(nw::Network, idx::NetworkDynamics.VCIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
-set_pfmodel!(nw::Network, idx::NetworkDynamics.ECIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
+set_pfmodel!(nw::Network, idx::NetworkDynamics.VCIndex, pfmodel; kw...) = set_pfmodel!(getcomp(nw, idx), pfmodel; kw...)
+set_pfmodel!(nw::Network, idx::NetworkDynamics.ECIndex, pfmodel; kw...) = set_pfmodel!(getcomp(nw, idx), pfmodel; kw...)
 
 # Checks each replacement against the injectors of `c`. An injector model has to carry the name
 # of the injector it replaces.

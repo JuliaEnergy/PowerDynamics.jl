@@ -1,9 +1,10 @@
 using PowerDynamics
-using PowerDynamics: PowerflowSpec, Refδ, HoldP, HoldQ, RefV, SharedV, QVDroop, extract_pf_carryover, canonicalize_overrides
+using PowerDynamics: PowerflowSpec, Refδ, HoldP, HoldQ, RefV, SharedV, QVDroop, pf_overrides, canonicalize_overrides
 using PowerDynamics.Library: PiLine, PQConstraint, StaticShunt, ConstantYLoad
 # back with the PDL merge, see the commented testsets
 # using PowerDynamicsLibrary: OLTCTransformer, SwitchedShunt, GENCLS
 using NetworkDynamics
+using Graphs: ne
 using ModelingToolkitBase: System, Equation, @parameters, @variables, @named, connect, get_eqs,
                            setmetadata, t_nounits as t, D_nounits as Dt
 using Test
@@ -217,6 +218,24 @@ end
     @test voltages(pfs) ≈ voltages(collapsed()) atol=1e-10
 end
 
+@testset "a loopback edge needs a loopback edge as powerflow model" begin
+    lb(src, dst) = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src, dst)
+    function sat_grid()
+        hubs = [plain_bus(1, pfSlack(V=1.02)), plain_bus(2, pfPQ(P=0, Q=0)), plain_bus(3, pfPQ(P=0, Q=0))]
+        Network([hubs; satellite(4, pfPQ(P=-0.5, Q=-0.1))], [triangle(); lb(4, 2)])
+    end
+    nw = sat_grid()
+    @test powerflow_model(nw) isa Network
+    loopidx = only(i for i in 1:ne(nw) if NetworkDynamics.is_loopback(nw, i))
+    @test_logs (:warn, r"same input/output") set_pfmodel!(nw[EIndex(loopidx)], line(4, 2))
+    @test_throws "LoopbackConnection" powerflow_model(nw)
+
+    nw = sat_grid()
+    lineidx = findfirst(i -> !NetworkDynamics.is_loopback(nw, i), 1:ne(nw))
+    @test_logs (:warn, r"same input/output") set_pfmodel!(nw[EIndex(lineidx)], lb(1, 2))
+    @test_throws "LoopbackConnection" powerflow_model(nw)
+end
+
 @testset "the same grid in every layout" begin
     # bus 2 carries a load next to the regulators, which a PV bus cannot express on its own
     grid = [[:slack => pfSlack(V=1.02)],
@@ -248,8 +267,9 @@ end
     @test voltages(pfs) ≈ voltages(sats.pfs) atol=1e-10
     @test pfs.v[2, :g1₊Qinj] ≈ imag(injection(sats.pfs, sats.u[:g1])) atol=1e-10
 
-    # a bus without spec or control is the vertex of the network itself
-    @test pfnw[VIndex(3)] === mixed[VIndex(3)]
+    # a bus without spec or control is a copy of the vertex of the network, not rebuilt
+    @test pfnw[VIndex(3)] !== mixed[VIndex(3)]
+    @test pfnw[VIndex(3)].f === mixed[VIndex(3)].f
 end
 
 @testset "an angle reference at any angle, layout $layout" for layout in (LAYOUTS..., :plain)
@@ -1391,10 +1411,10 @@ end
 # a PQ injector with free P and Q and no init formulas
 FreePQ(name) = PQConstraint(; name)
 
-# the keys of vertex `i` in one of the dicts of `extract_pf_carryover`
+# the keys of vertex `i` in one of the dicts of `pf_overrides`
 vkeys(dict, i) = Set(k.subidx for k in keys(dict) if k isa VIndex && k.compidx == i)
-# the defaults of `extract_pf_carryover` beyond the interface values
-beyond_interface(c, pfs) = Dict(k => v for (k, v) in c.defaults if !haskey(interface_values(pfs), k))
+# the defaults of `pf_overrides` beyond the interface values
+beyond_interface(c, pfs) = Dict(k => v for (k, v) in c.default_overrides if !haskey(interface_values(pfs), k))
 terminal_keys(name) = [Symbol(name, :₊terminal₊, x) for x in (:u_r, :u_i, :i_r, :i_i)]
 # the terminal voltage is the busbar voltage, so of a pinned terminal only the current is new
 terminal_currents(name) = [Symbol(name, :₊terminal₊, x) for x in (:i_r, :i_i)]
@@ -1425,23 +1445,23 @@ end
 
 @testset "a replaced machine next to a retained injector" begin
     nw, pfs = machine_grid()
-    c = extract_pf_carryover(nw, pfs)
+    c = pf_overrides(nw, pfs)
     extra = beyond_interface(c, pfs)
     # Both injectors have their partner, so both terminals are pinned. Nothing of the spec's own
     # model reaches the machine. P and Q of the retained injector have no default in the dynamic
     # model, so like the states they are only guesses.
-    @test c.replacements[2] == :injectors
+    @test c.kinds[VIndex(2)] == :injectors
     @test vkeys(extra, 2) == Set([terminal_currents(:g1); terminal_currents(:g2)])
     # the interface of every component is among the defaults, and everything sits on canonical symbols
-    @test all(c.defaults[k] == v for (k, v) in interface_values(pfs))
-    @test canonicalize_overrides(nw, c.defaults; what=:default) == c.defaults
+    @test all(c.default_overrides[k] == v for (k, v) in interface_values(pfs))
+    @test canonicalize_overrides(nw, c.default_overrides; what=:default) == c.default_overrides
     @test extra[VIndex(2, :g1₊terminal₊i_r)] == pfs[VIndex(2, :g1₊terminal₊i_r)]
-    @test isempty(below(:g1, vkeys(c.guesses, 2)))
-    @test c.guesses[VIndex(2, :g2₊P)] == 0.2
-    @test vkeys(c.guesses, 2) == Set([:g2₊Pf, :g2₊Qf, :g2₊P, :g2₊Q])
+    @test isempty(below(:g1, vkeys(c.guess_overrides, 2)))
+    @test c.guess_overrides[VIndex(2, :g2₊P)] == 0.2
+    @test vkeys(c.guess_overrides, 2) == Set([:g2₊Pf, :g2₊Qf, :g2₊P, :g2₊Q])
     # a whole-vertex spec shares nothing
-    @test c.replacements[1] == :whole
-    @test isempty(vkeys(extra, 1)) && isempty(vkeys(c.guesses, 1))
+    @test c.kinds[VIndex(1)] == :whole
+    @test isempty(vkeys(extra, 1)) && isempty(vkeys(c.guess_overrides, 1))
 
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :g1₊Pm)] ≈ 0.4 atol=1e-8
@@ -1458,7 +1478,7 @@ end
     pfs = solve_powerflow(nw; verbose=false)
 
     # only the terminal currents pin the split, as constraints of the init
-    extra = beyond_interface(extract_pf_carryover(nw, pfs), pfs)
+    extra = beyond_interface(pf_overrides(nw, pfs), pfs)
     @test vkeys(extra, 2) == Set([terminal_currents(:g1); terminal_currents(:g2)])
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :g1₊P)] ≈ 0.4 atol=1e-8
@@ -1479,7 +1499,7 @@ end
     nw = grid(bus)
     pfs = solve_powerflow(nw; verbose=false)
 
-    extra = beyond_interface(extract_pf_carryover(nw, pfs), pfs)
+    extra = beyond_interface(pf_overrides(nw, pfs), pfs)
     @test extra[VIndex(2, :g1₊port₊i_r)] == pfs[VIndex(2, :g1₊terminal₊i_r)]
     @test !haskey(extra, VIndex(2, :g1₊terminal₊i_r))
     s0 = initialize_from_pf(nw; pfs, verbose=false)
@@ -1504,20 +1524,20 @@ end
 
     # only what differs from the dynamic defaults travels: not the load or the lines, and not
     # the stepper memory, which has no default
-    extra = beyond_interface(extract_pf_carryover(nw, pfs), pfs)
+    extra = beyond_interface(pf_overrides(nw, pfs), pfs)
     @test extra == Dict(VIndex(3, :sh₊sections) => sections)
 
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0.p.v[3, :sh₊sections] == sections
     @test s0.p.v[3, :sh₊ctrl₊_t_next] == Inf
 
-    # the mutating init keeps the sections as default
+    # the mutating init keeps the sections in the snapshot, the default stays as it was set up
     nw = grid3()
-    @test beyond_interface(extract_pf_carryover(nw, pfs), pfs) == extra
+    @test beyond_interface(pf_overrides(nw, pfs), pfs) == extra
     s0 = initialize_from_pf!(nw; pfs, verbose=false)
     @test s0.p.v[3, :sh₊sections] == sections
     @test s0.p.v[3, :sh₊ctrl₊_t_next] == Inf
-    @test get_default(nw[VIndex(3)], :sh₊sections) == sections
+    @test get_default(nw[VIndex(3)], :sh₊sections) == 0
     @test NWState(nw).p.v[3, :sh₊sections] == sections
 end
 =#
@@ -1529,7 +1549,7 @@ end
     pfs0 = NWState(pfnw; guess=true)
     pfs0.p.e[3, :pi₊active] = 0
     pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
-    @test beyond_interface(extract_pf_carryover(nw, pfs), pfs) == Dict(EIndex(3, :pi₊active) => 0)
+    @test beyond_interface(pf_overrides(nw, pfs), pfs) == Dict(EIndex(3, :pi₊active) => 0)
 
     s0 = initialize_from_pf!(nw; pfs, verbose=false)
     @test s0.p.e[3, :pi₊active] == 0
@@ -1546,10 +1566,10 @@ end
     set_default!(pfnw[VIndex(2)], :g2₊P, 0.2)
     pfs = solve_powerflow(nw; pfnw, verbose=false)
 
-    c = extract_pf_carryover(nw, pfs)
-    @test c.defaults[VIndex(2, :g2₊P)] == 0.2
-    @test !haskey(c.defaults, VIndex(2, :g2₊Q))
-    @test !haskey(c.guesses, VIndex(2, :g2₊Q))
+    c = pf_overrides(nw, pfs)
+    @test c.default_overrides[VIndex(2, :g2₊P)] == 0.2
+    @test !haskey(c.default_overrides, VIndex(2, :g2₊Q))
+    @test !haskey(c.guess_overrides, VIndex(2, :g2₊Q))
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :g2₊P)] == 0.2
 end
@@ -1565,7 +1585,7 @@ end
     nw = elsewhere(PQConstraint(; P=0.1, Q=0.05, name=:g2))
     other = elsewhere(PQConstraint(; P=0.2, Q=0.05, name=:g2))
     pfs = solve_powerflow(other; verbose=false)
-    extra = beyond_interface(extract_pf_carryover(nw, pfs), pfs)
+    extra = beyond_interface(pf_overrides(nw, pfs), pfs)
     @test vkeys(extra, 2) == Set([terminal_currents(:g1); terminal_currents(:g2); :g2₊P])
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :g2₊P)] == 0.2
@@ -1576,9 +1596,9 @@ end
     set_default!(pfnw[VIndex(2)], :g2₊P, 0.2)
     set_default!(pfnw[VIndex(2)], :g2₊Q, 0.05)
     pfs = solve_powerflow(other; pfnw, verbose=false)
-    c = extract_pf_carryover(nw, pfs)
+    c = pf_overrides(nw, pfs)
     @test vkeys(beyond_interface(c, pfs), 2) == Set([terminal_currents(:g1); terminal_currents(:g2)])
-    @test isempty(vkeys(c.guesses, 2))
+    @test isempty(vkeys(c.guess_overrides, 2))
 end
 
 @testset "a bus whose injectors differ between the two sides is replaced as a whole" begin
@@ -1591,10 +1611,10 @@ end
     nw = grid(bus)
     pfs = solve_powerflow(nw; verbose=false)
 
-    c = extract_pf_carryover(nw, pfs)
-    @test c.replacements[2] == :whole
+    c = pf_overrides(nw, pfs)
+    @test c.kinds[VIndex(2)] == :whole
     @test c.nearmisses == [:bus2]
-    @test isempty(vkeys(beyond_interface(c, pfs), 2)) && isempty(vkeys(c.guesses, 2))
+    @test isempty(vkeys(beyond_interface(c, pfs), 2)) && isempty(vkeys(c.guess_overrides, 2))
     # the bus balance leaves the difference to the machine
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :load₊P)] == -0.3
@@ -1618,36 +1638,190 @@ end
     nw = Network(vms, [triangle(); loop(4, 1); loop(5, 2); loop(6, 3)])
     pfs = solve_powerflow(nw; verbose=false)
 
-    c = extract_pf_carryover(nw, pfs)
+    c = pf_overrides(nw, pfs)
     extra = beyond_interface(c, pfs)
     # a spec for the whole vertex shares nothing with it
-    @test all(isempty(vkeys(d, i)) for d in (extra, c.guesses) for i in (4, 6))
-    # the explicit model has the same injector with P and Q given, which the dynamic one leaves free
-    @test isempty(vkeys(extra, 5))
-    @test c.guesses[VIndex(5, :inj₊Q)] == 0.02
+    @test all(isempty(vkeys(d, i)) for d in (extra, c.guess_overrides) for i in (4, 6))
+    # the explicit model has the same injector with P and Q given, which the dynamic one leaves
+    # free. The powerflow ran with them, so they are given in the init too.
+    @test vkeys(extra, 5) == Set([:inj₊P, :inj₊Q])
+    @test extra[VIndex(5, :inj₊Q)] == 0.02
+    @test isempty(vkeys(c.guess_overrides, 5))
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(5, :inj₊P)] ≈ 0.1 atol=1e-8
     @test s0[VIndex(6, :inj₊P)] ≈ -0.6 atol=1e-8
     @test s0[VIndex(6, :inj₊Q)] ≈ -0.1 atol=1e-8
 end
 
+# bus 3 has no spec, its dynamic model is its own powerflow model, like the lines
+function own_pf_grid(; load=PQConstraint(; P=-0.5, Q=-0.1, name=:load), Vbase=nothing)
+    kw = isnothing(Vbase) ? (;) : (; Vbase)
+    function gen_bus(i, spec)
+        vm = compile_bus(MTKBus(PQConstraint(; name=:g)); vidx=i, name=Symbol(:bus, i), kw...)
+        set_pfmodel!(vm, spec)
+        vm
+    end
+    bus3 = compile_bus(MTKBus(load); vidx=3, name=:bus3, kw...)
+    Network([gen_bus(1, pfSlack(V=1.02)), gen_bus(2, pfPQ(P=-0.8, Q=-0.2)), bus3], triangle())
+end
+components(nw) = [nw.im.vertexm; nw.im.edgem]
+# the model as it was set up: which symbols have a default or a guess, and their values
+authored(nw) = [(get_defaults_dict(cm), get_guesses_dict(cm)) for cm in components(nw)]
+
+@testset "the powerflow network shares no component with the dynamic one" begin
+    nw = own_pf_grid()
+    initialize_from_pf!(nw; verbose=false)
+    pfnw = powerflow_model(nw)
+    @test !any(pfm === cm for (pfm, cm) in zip(components(pfnw), components(nw)))
+    # the copies are the model without the result of the init
+    @test all(isnothing(NetworkDynamics.init_snapshot(pfm)) for pfm in components(pfnw))
+    @test all(!isnothing(NetworkDynamics.init_snapshot(cm)) for cm in components(nw))
+    @test authored(pfnw)[3:end] == authored(nw)[3:end]
+    # so a change on the powerflow side stays there
+    set_default!(pfnw[EIndex(1)], :pi₊R, 0.02)
+    @test get_default(nw[EIndex(1)], :pi₊R) == 0.01
+end
+
+@testset "an explicit powerflow model goes into the powerflow network as a copy" begin
+    nw = own_pf_grid()
+    explicit = compile_bus(MTKBus(PQConstraint(; P=-0.5, Q=-0.1, name=:load)); name=:bus3)
+    set_pfmodel!(nw[VIndex(3)], explicit)
+    explicit_line = line(1, 2)
+    set_pfmodel!(nw[EIndex(1)], explicit_line)
+    pfnw = powerflow_model(nw)
+    @test pfnw[VIndex(3)] !== explicit
+    @test pfnw[EIndex(1)] !== explicit_line
+    # so an edit on the powerflow network does not reach the dynamic one
+    set_default!(pfnw[VIndex(3)], :load₊P, -0.7)
+    @test get_default(explicit, :load₊P) == -0.5
+    @test get_default(powerflow_model(nw)[VIndex(3)], :load₊P) == -0.5
+end
+
+@testset "a mutating init twice is the same as once" begin
+    nw = own_pf_grid()
+    before = authored(nw)
+    s0 = initialize_from_pf!(nw; verbose=false)
+    # the result is a snapshot, the model itself is as it was
+    @test authored(nw) == before
+    @test !has_default(nw[VIndex(1)], :busbar₊u_r)
+    @test get_initial_state(nw[VIndex(1)], :busbar₊u_r) == s0[VIndex(1, :busbar₊u_r)]
+    @test uflat(NWState(nw)) == uflat(s0)
+    @test isequal(pflat(NWState(nw)), pflat(s0))
+
+    pfs1 = solve_powerflow(nw; verbose=false)
+    s1 = initialize_from_pf!(nw; verbose=false)
+    @test authored(nw) == before
+    @test uflat(s1) == uflat(s0)
+    @test isequal(pflat(s1), pflat(s0))
+    # the second powerflow started from the model, not from the first result
+    fresh = solve_powerflow(own_pf_grid(); verbose=false)
+    @test uflat(pfs1) == uflat(fresh)
+    @test_throws ArgumentError initialize_from_pf!(nw; verbose=false, writeback=:traditional)
+end
+
+@testset "a parameter changed in pfs0 holds for that run" begin
+    nw = own_pf_grid()
+    pfnw = powerflow_model(nw)
+    pfs0 = powerflow_start(pfnw)
+    pfs0.p.e[3, :pi₊active] = 0
+    pfs0.p.v[3, :load₊P] = -0.7
+    pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
+    s0 = initialize_from_pf!(nw; pfs, verbose=false)
+    @test s0.p.e[3, :pi₊active] == 0
+    @test s0.p.v[3, :load₊P] == -0.7
+    @test NWState(nw).p.e[3, :pi₊active] == 0
+    # the model keeps its own values, so the next run is back at them
+    @test get_default(nw[EIndex(3)], :pi₊active) == 1
+    @test get_default(nw[VIndex(3)], :load₊P) == -0.5
+    s1 = initialize_from_pf!(nw; verbose=false)
+    @test s1.p.e[3, :pi₊active] == 1
+    @test s1.p.v[3, :load₊P] == -0.5
+end
+
+@testset "a free parameter given in pfs0 is pinned for that run" begin
+    # P and Q of the load have no default, so the powerflow needs them from pfs0
+    nw = own_pf_grid(; load=PQConstraint(; name=:load))
+    pfnw = powerflow_model(nw)
+    pfs0 = powerflow_start(pfnw)
+    @test isnan(pfs0.p.v[3, :load₊P])
+    pfs0.p.v[3, :load₊P] = -0.5
+    pfs0.p.v[3, :load₊Q] = -0.1
+    pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
+
+    # the powerflow ran with them fixed, so they are defaults of the init and not guesses
+    c = pf_overrides(nw, pfs)
+    @test c.default_overrides[VIndex(3, :load₊P)] == -0.5
+    @test c.default_overrides[VIndex(3, :load₊Q)] == -0.1
+    @test isempty(vkeys(c.guess_overrides, 3))
+    s0 = initialize_from_pf!(nw; pfs, verbose=false)
+    @test s0.p.v[3, :load₊P] == -0.5
+    @test !has_default(nw[VIndex(3)], :load₊P)
+    @test get_initial_state(nw[VIndex(3)], :load₊P) == -0.5
+    # the next powerflow does not know them any more
+    @test isnan(powerflow_start(powerflow_model(nw)).p.v[3, :load₊P])
+end
+
+@testset "a line reused under buses with another Vbase" begin
+    nw = own_pf_grid(; Vbase=110)
+    s0 = initialize_from_pf!(nw; verbose=false)
+    @test s0.p.e[1, :dst₊Vbase] == 110
+    # the lines carry the snapshot of the first init, which holds the old base of their ends
+    lines = [copy(nw[EIndex(i)]) for i in 1:3]
+    nw2 = Network(components(own_pf_grid(; Vbase=220))[1:3], lines)
+    s2 = initialize_from_pf!(nw2; verbose=false)
+    @test s2.p.e[1, :dst₊Vbase] == 220
+    @test uflat(s2) ≈ uflat(s0)
+end
+
+@testset "a component initialized the traditional way is refused" begin
+    nw = own_pf_grid()
+    pfs = solve_powerflow(nw; verbose=false)
+    interface = Dict(idx.subidx => v for (idx, v) in interface_values(pfs) if idx == VIndex(3, idx.subidx))
+    @test_logs (:warn, r"switches its style") initialize_component!(nw[VIndex(3)];
+        default_overrides=interface, writeback=:traditional, verbose=false)
+    @test has_default(nw[VIndex(3)], :busbar₊u_r)
+    @test_throws "traditional writeback" powerflow_model(nw)
+    @test_throws "bus3" initialize_from_pf!(nw; verbose=false)
+    # also with the powerflow passed in
+    @test_throws "traditional writeback" initialize_from_pf(nw; pfs, verbose=false)
+end
+
+@testset "init values on a component without style are refused" begin
+    nw = own_pf_grid()
+    bus3 = nw[VIndex(3)]
+    NetworkDynamics.delete_writeback_style!(bus3)
+    set_init!(bus3, :busbar₊u_r, 1.0)
+    @test_throws "without writeback style" powerflow_model(nw)
+    strip_inits!(bus3)
+    @test powerflow_model(nw) isa Network
+
+    # an explicit powerflow model is checked too
+    nw = own_pf_grid()
+    pfm = compile_bus(MTKBus(PQConstraint(; P=-0.5, Q=-0.1, name=:load)); name=:bus3)
+    NetworkDynamics.delete_writeback_style!(pfm)
+    set_init!(pfm, :busbar₊u_r, 1.0)
+    set_pfmodel!(nw[VIndex(3)], pfm)
+    @test_throws "bus3" powerflow_model(nw)
+end
+
 #= needs PDL models, back with the PDL merge
-@testset "the mutating init keeps the powerflow values as defaults" begin
+@testset "the mutating init keeps the powerflow values in the snapshot" begin
     nw, pfs = machine_grid()
     vm = nw[VIndex(2)]
     s0 = initialize_from_pf!(nw; pfs, verbose=false)
     @test isequal(uflat(NWState(nw)), uflat(s0))
     @test isequal(pflat(NWState(nw)), pflat(s0))
 
-    # interface values and terminal pins stay as defaults, so the model no longer needs the powerflow
-    @test get_default(vm, :busbar₊u_r) == pfs[VIndex(2, :busbar₊u_r)]
-    @test get_default(vm, :busbar₊i_r) ≈ s0[VIndex(2, :busbar₊i_r)]
-    @test get_default(nw[EIndex(1)], :dst₊i_r) ≈ s0[EIndex(1, :dst₊i_r)]
-    @test get_default(vm, :g1₊terminal₊i_r) ≈ s0[VIndex(2, :g1₊terminal₊i_r)]
+    # interface values and terminal pins are kept in the snapshot, not as defaults
+    @test !has_default(vm, :busbar₊u_r)
+    @test get_initial_state(vm, :busbar₊u_r) == pfs[VIndex(2, :busbar₊u_r)]
+    @test get_initial_state(vm, :busbar₊i_r) ≈ s0[VIndex(2, :busbar₊i_r)]
+    @test get_initial_state(nw[EIndex(1)], :dst₊i_r) ≈ s0[EIndex(1, :dst₊i_r)]
+    @test get_initial_state(vm, :g1₊terminal₊i_r) ≈ s0[VIndex(2, :g1₊terminal₊i_r)]
     # the states went in as guesses, so they are solved values
     @test get_guess(vm, :g2₊Pf) == pfs[VIndex(2, :g2₊Pf)]
     @test !has_default(vm, :g2₊Pf)
-    @test get_init(vm, :g2₊P) ≈ 0.2 atol=1e-8
+    @test get_initial_state(vm, :g2₊P) ≈ 0.2 atol=1e-8
     # defaults from before are kept
     @test get_default(vm, :g1₊gen₊X′_d) == 0.3
     @test get_default(nw[EIndex(1)], :pi₊X) == 0.1
@@ -1670,7 +1844,7 @@ end
     overrides = Dict(VIndex(2, :g2₊terminal₊u_r) => u)
     s0 = initialize_from_pf!(nw; pfs, verbose=false, nwtol=1e-6, default_overrides=overrides)
     @test s0[VIndex(2, :busbar₊u_r)] == u
-    @test get_default(nw[VIndex(2)], :busbar₊u_r) == u
+    @test get_initial_state(nw[VIndex(2)], :busbar₊u_r) == u
 end
 =#
 
@@ -1681,15 +1855,16 @@ end
         bus = compile_bus(MTKBus(LagPQ(:g1)); vidx=2, name=:bus2, Vbase=230)
         pfg1 = PQConstraint(; P=0.1, Q=0.0, name=:g1)
         Vbase = isnothing(pfVbase) ? (;) : (; Vbase=pfVbase)
-        set_pfmodel!(bus, compile_bus(MTKBus(pfg1); vidx=2, name=:bus2, Vbase...))
+        # the warning of set_pfmodel! is tested below
+        set_pfmodel!(bus, compile_bus(MTKBus(pfg1); vidx=2, name=:bus2, Vbase...); warn=false)
         grid(bus)
     end
     nw = hv_grid(nothing)
     pfs = solve_powerflow(nw; verbose=false)
-    c = extract_pf_carryover(nw, pfs)
-    @test c.replacements[2] == :injectors
+    c = pf_overrides(nw, pfs)
+    @test c.kinds[VIndex(2)] == :injectors
     @test pfs[VIndex(2, :busbar₊Vbase)] == PowerDynamics.get_Vbase()
-    @test !haskey(c.defaults, VIndex(2, :busbar₊Vbase))
+    @test !haskey(c.default_overrides, VIndex(2, :busbar₊Vbase))
     @test_throws "bases of the powerflow differ" initialize_from_pf(nw; pfs, verbose=false)
     # bypassed, the dynamic model keeps its own base
     s0 = @test_logs (:warn, r"bases of the powerflow differ") match_mode=:any begin
@@ -1700,9 +1875,9 @@ end
     overrides = Dict(VIndex(2, :busbar₊Vbase) => PowerDynamics.get_Vbase())
     s0 = initialize_from_pf(nw; pfs, verbose=false, default_overrides=overrides)
     @test s0[VIndex(2, :busbar₊Vbase)] == PowerDynamics.get_Vbase()
-    # an override which differs from the powerflow is named as the source
+    # an override which differs from the powerflow is caught like any other dynamic value
     overrides = Dict(VIndex(2, :busbar₊Vbase) => 110.0)
-    @test_throws "in the default_overrides" begin
+    @test_throws "bases of the powerflow differ" begin
         initialize_from_pf(nw; pfs, verbose=false, default_overrides=overrides)
     end
 
@@ -1718,6 +1893,18 @@ end
     pfs = solve_powerflow(nw; verbose=false)
     s0 = initialize_from_pf(nw; pfs, verbose=false)
     @test s0[VIndex(2, :busbar₊Vbase)] == 230
+
+    # an explicit powerflow model warns already when it is set
+    bus = compile_bus(MTKBus(LagPQ(:g1)); name=:bus2, Vbase=230)
+    pfbus = compile_bus(MTKBus(PQConstraint(; P=0.1, Q=0.0, name=:g1)); name=:bus2)
+    @test_logs (:warn, r"busbar₊Vbase: 1.0 in the powerflow model, 230") set_pfmodel!(bus, pfbus)
+    @test_logs set_pfmodel!(bus, pfbus; warn=false)
+    # compile_bus sets the pf model after its defaults, so the check sees the final Vbase
+    pfbus230 = compile_bus(MTKBus(PQConstraint(; P=0.1, Q=0.0, name=:g1)); name=:bus2, Vbase=230)
+    @test_logs compile_bus(MTKBus(LagPQ(:g1)); name=:bus2, Vbase=230, pf=pfbus230)
+    pfline = line(1, 2)
+    set_default!(pfline, :systembase₊Sbase, 50)
+    @test_logs (:warn, r"systembase₊Sbase") set_pfmodel!(line(1, 2), pfline)
 
     # a powerflow solved elsewhere is checked on its own too, here with one Sbase off
     bad = copy(pfs)

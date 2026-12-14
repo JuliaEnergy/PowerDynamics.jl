@@ -72,7 +72,10 @@ dynamic load a PQ unit, and so on.
 The powerflow network is never simulated in time, it is only used to find a
 steady state. The dynamic network shares this steady state, so it can be
 initialized at the operating point found by the powerflow, see
-[`solve_powerflow`](@ref) and [`initialize_from_pf`](@ref).
+[`solve_powerflow`](@ref) and [`initialize_from_pf`](@ref). That is the only way
+back: all components of the powerflow network are copies, so editing them does
+not change `nw`. Which values of the solved powerflow the dynamic init takes is
+described in [`initialize_from_pf`](@ref).
 
 Some models, such as pi lines or static shunts, need no special treatment:
 their equations are equally valid during transients and in the powerflow. Other
@@ -94,14 +97,56 @@ limits, see [`PowerflowSpec`](@ref).
 - `warn=true`: `false` silences all warnings
 """
 function powerflow_model(nw::Network; external_angle_ref=false, warn=true)
+    check_init_style(nw)
     lowered = lower_specs(nw; external_angle_ref, warn)
     vfs = map(eachindex(lowered)) do i
         # a satellite sits on a loopback edge, so it has to output current
         compile_spec(lowered[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)
     end
-    efs = powerflow_model.(nw.im.edgem)
+    efs = map(nw.im.edgem) do em
+        # a copy without the init result, like the vertices
+        pfm = copy(powerflow_model(em))
+        NetworkDynamics.delete_init_snapshot!(pfm)
+        # the powerflow network has the same injectors, and a loopback edge is what makes one
+        if is_loopback(pfm) != is_loopback(em)
+            error("The edge $(em.name) and its powerflow model $(pfm.name) disagree on being a \
+                   LoopbackConnection. The powerflow network keeps the injectors of the dynamic \
+                   one, so a loopback edge needs a loopback edge as powerflow model and a line \
+                   needs a line.")
+        end
+        pfm
+    end
     Network(nw.im.g, vfs, efs; check_graphelement=false)
 end
+
+# The powerflow reads the defaults of a component as the model. A component in the traditional
+# style has its init results among them, and init values set by hand on a component without style
+# have no meaning here. Both are refused, so the only init result is a snapshot.
+function check_init_style(nw)
+    comps = [nw.im.vertexm; nw.im.edgem]
+    explicit = [get_pfmodel(cm) for cm in comps if has_pfmodel(cm)]
+    comps = [comps; filter(m -> m isa NetworkDynamics.ComponentModel, explicit)]
+    style = NetworkDynamics.writeback_style
+    traditional = [cm.name for cm in comps if style(cm) === :traditional]
+    with_inits = [cm.name for cm in comps if isnothing(style(cm)) && !isempty(get_inits_dict(cm))]
+    if !isempty(traditional)
+        error("$(length(traditional)) components were initialized with the traditional writeback \
+               of initialize_component! or initialize_componentwise!: $(_name_list(traditional)). \
+               That init stores what it was given and what it found as defaults, which cannot be \
+               told from the defaults of the model any more, so the powerflow would start from an \
+               old result. Build the components again and initialize them with \
+               initialize_from_pf! or with writeback=:snapshot. To keep a component, remove what \
+               was written with delete_default! and switch it with \
+               NetworkDynamics.set_writeback_style!(c, :snapshot), which drops its init values.")
+    elseif !isempty(with_inits)
+        error("$(length(with_inits)) components without writeback style carry init values: \
+               $(_name_list(with_inits)). An init result is kept as a snapshot, so the powerflow \
+               does not take init values. Remove them with strip_inits!(c), or declare the style \
+               with NetworkDynamics.set_writeback_style!(c, :snapshot), which drops them.")
+    end
+    nothing
+end
+_name_list(names) = join(first(names, 10), ", ") * (length(names) > 10 ? ", ..." : "")
 
 # The explicit powerflow model of a component, or the component itself
 powerflow_model(cm::NetworkDynamics.ComponentModel) = has_pfmodel(cm) ? get_pfmodel(cm) : cm

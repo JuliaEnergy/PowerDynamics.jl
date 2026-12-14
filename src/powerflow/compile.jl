@@ -1,6 +1,6 @@
 # The powerflow model of a vertex from its lowered spec and its dynamic model `vm`: the base, its
 # injectors replaced, the controls added on top. A compiled base is only taken apart if one of
-# these changes it.
+# these changes it, otherwise the powerflow model is a copy of it.
 function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
     if spec.base isa PowerflowSpec && !isempty(spec.replacements)
         error("The bus $(vm.name) is replaced as a whole by a powerflow spec, so its injectors $(join(first.(spec.replacements), ", ")) cannot be replaced on top.")
@@ -9,9 +9,12 @@ function compile_spec(spec::VertexSpec, vm; current_source, warn=true)
     # STAGE 1: The base model
     basemodel = spec.base isa VertexModel ? spec.base : vm
 
-    # if nothing changes the base, the compiled model is kept as it is (this avoids re-building)
+    # if nothing changes the base, the compiled model is copied (this avoids re-building)
     if !(spec.base isa PowerflowSpec) && isempty(spec.replacements) && isempty(spec.controls)
-        return basemodel
+        pfm = copy(basemodel)
+        # without the init result, so the powerflow starts from the model as it was set up
+        NetworkDynamics.delete_init_snapshot!(pfm)
+        return pfm
     end
 
     # STAGE 2: Get the MTK representation of that bus

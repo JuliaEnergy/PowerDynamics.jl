@@ -380,9 +380,11 @@ end
     s0 = initialize_from_pf!(nw; verbose=false)
 
     # re-run the (non-mutating) component init on the seeded bus to inspect the log:
-    # the whole DAG resolves — pin marked, everything computed, nothing solved
+    # the whole DAG resolves — pin marked, everything computed, nothing solved.
+    # The mutating init keeps the interface as init only, so it is passed again.
+    interface = Dict(idx.subidx => v for (idx, v) in interface_values(s0) if idx == VIndex(2, idx.subidx))
     io = IOBuffer()
-    initialize_component(nw[VIndex(2)]; verbose=true, io)
+    initialize_component(nw[VIndex(2)]; default_overrides=interface, verbose=true, io)
     out = String(take!(io))
     @test occursin(r":gen₊avr₊pi₊y.*\(obs\)", out)
     @test occursin("No free variables!", out)

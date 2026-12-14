@@ -20,6 +20,8 @@ function show_powerflow(s::NWState)
 end
 show_powerflow(nw::Network) = show_powerflow(NWState(nw))
 
+# Warns if the powerflow model `pfm` does not fit the component `m`. Bases are never passed
+# between the two, so a base which differs already in the defaults is worth a warning here.
 function check_pfmodel(pfm, m)
     in = NetworkDynamics.insym_flat(m)
     pfin = NetworkDynamics.insym_flat(pfm)
@@ -34,6 +36,20 @@ function check_pfmodel(pfm, m)
                - PF mod outputs: $pfout\n\
                Maybe you're trying to attach an voltage source pf model to a current source component?"
     end
+
+    bases = pubase_parameters(m) ∩ pubase_parameters(pfm)
+    differ = filter(bases) do s
+        has_default(m, s) && has_default(pfm, s) && !isequal(get_default(m, s), get_default(pfm, s))
+    end
+    if !isempty(differ)
+        lines = ["  $s: $(get_default(pfm, s)) in the powerflow model, $(get_default(m, s)) in $(m.name)"
+                 for s in differ]
+        list = join(lines, "\n")
+        @warn "The per-unit bases of the powerflow model $(pfm.name) differ from those of \
+               $(m.name):\n$list\nBases are not passed between the two models, so set them on \
+               the powerflow model too, for example with compile_bus(...; Vbase)."
+    end
+    nothing
 end
 
 ####

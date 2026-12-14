@@ -141,10 +141,13 @@ function compile_bus(template::VertexModel; copy=true, vidx=nothing, pf=nothing,
     if !isnothing(vidx)
         set_graphelement!(vertexf, vidx)
     end
-    isnothing(pf) || set_pfmodel!(vertexf, pf)
     for (v, d) in pairs
         set_default!(vertexf, v, d)
     end
+    # after the defaults, so the check of the powerflow model sees the bases of the bus
+    isnothing(pf) || set_pfmodel!(vertexf, pf)
+    # a mutating init stores its result separately from the defaults, which the powerflow reads
+    NetworkDynamics.set_writeback_style!(vertexf, :snapshot)
 
     vertexf
 end
@@ -260,6 +263,7 @@ function compile_line(edgef::EdgeModel; copy=true, src=nothing, dst=nothing, nam
     for (v, d) in pairs
         set_default!(edgef, v, d)
     end
+    NetworkDynamics.set_writeback_style!(edgef, :snapshot)
 
     edgef
 end
