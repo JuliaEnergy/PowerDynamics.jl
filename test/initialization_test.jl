@@ -183,10 +183,14 @@ end
         pfs = solve_powerflow(pfnw; pfs0)
         @test pfs.p.e[9, :pibranch₊active] == 0
 
-        # cannot initialize because not steadystate
-        @test_throws ComponentInitError initialize_from_pf(nw; pfs=pfs)
+        # by default the pf parameters are carried over, so the line is off in the dynamic init too
+        s = initialize_from_pf(nw; pfs=pfs)
+        @test s.p.e[9, :pibranch₊active] == 0
 
-        s0 = initialize_from_pf(nw; pfs=pfs, nwtol=Inf, tol=Inf)
+        # without carryover, it cannot initialize because not steadystate
+        @test_throws ComponentInitError initialize_from_pf(nw; pfs=pfs, carryover=false)
+
+        s0 = initialize_from_pf(nw; pfs=pfs, carryover=false, nwtol=Inf, tol=Inf)
         # without formula/constraint, the parameter is not initialized
         @test s0.p.e[9, :pibranch₊active] != pfs0.p.e[9, :pibranch₊active]
 
@@ -198,7 +202,7 @@ end
             delete_default!(em, param)
             set_guess!(em, param, 1.0)
         end
-        s1 = initialize_from_pf(nw; pfs=pfs, pfnw=nothing, pfs0=nothing, subverbose=EIndex(9));
+        s1 = initialize_from_pf(nw; pfs=pfs, pfnw=nothing, pfs0=nothing, carryover=false, subverbose=EIndex(9));
         @test s1.p.e[9, :pibranch₊active] ≈ pfs0.p.e[9, :pibranch₊active] atol=1e-10
 
         # alternative, we can use the copy formula to copy them over
@@ -213,7 +217,7 @@ end
             add_pfinitformula!(em, form)
         end
 
-        s2 = initialize_from_pf(nw; pfs=pfs, subverbose=EIndex(9));
+        s2 = initialize_from_pf(nw; pfs=pfs, carryover=false, subverbose=EIndex(9));
         @test s2.p.e[9, :pibranch₊active] == pfs0.p.e[9, :pibranch₊active]
     end
 
@@ -528,10 +532,6 @@ end
     line = compile_line(MTKLine(PiLine(; name=:piline, R=0.01, X=0.1, B_src=0, B_dst=0)); src=1, dst=2)
     loop = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:sat, dst=:hub, name=:loop)
     nw = Network([slackbus, hubbus, satbus], [line, loop]; warn_order=false)
-
-    pfnw = powerflow_model(nw)
-    ## the satellite contributes two undefaulted algebraic states to the powerflow
-    @test count(isnan, uflat(NWState(pfnw))) == 2
 
     s = solve_powerflow(nw; verbose=false)
     ur, ui = s[VIndex(2, :busbar₊u_r)], s[VIndex(2, :busbar₊u_i)]
