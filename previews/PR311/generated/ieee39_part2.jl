@@ -171,9 +171,11 @@ initialize_component(gen; default_overrides=interf_v30)
 # > **Mutating vs non-mutating Initialization**
 # >
 # > The non mutating `initialize_component` returns a dictionary
-# > containing a full initialized component state. That can be useful for certain purposes, often it is easier to work with the *mutating* version of initialization function, which will write the initialized values back to the component metadata (i.e setting the `:init` property for the symbols).
+# > containing a full initialized component state. That can be useful for certain purposes, often it is easier to work with the *mutating* version of initialization function, which stores the initialized state in the component.
+# > Components built by PowerDynamics keep it as a snapshot next to the defaults: the model stays as it was set up, and a later
+# > initialization starts from the model again, not from this result.
 #
-# Let's call the mutating `initialize_component!` function to write the initialized values back to the component and inspect the initial state using `dump_initial_state`:
+# Let's call the mutating `initialize_component!` function to store the initialized state in the component and inspect it using `dump_initial_state`:
 
 initialize_component!(gen; default_overrides=interf_v30)
 dump_initial_state(gen; obs=false)
