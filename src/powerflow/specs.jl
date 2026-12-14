@@ -120,6 +120,13 @@ struct PowerflowSpec{P<:PChannel,Q<:QChannel}
 end
 PowerflowSpec(p, q; Sn=nothing) = PowerflowSpec(p, q, isnothing(Sn) ? nothing : Float64(Sn))
 
+# A spec only becomes a model inside the powerflow, so a bus built from one gets a hint.
+function compile_bus(::PowerflowSpec; kwargs...)
+    throw(ArgumentError("A powerflow spec is no model of its own. Attach it to a dynamic bus with \
+                         pf= or set_pfmodel!, or build the bus from a library model such as \
+                         SlackAlgebraic."))
+end
+
 # Injectors of an MTKBus replaced by name, each by a spec or by an injector model of its own
 const Replacements = Vector{Pair{Symbol,Union{PowerflowSpec,System}}}
 
