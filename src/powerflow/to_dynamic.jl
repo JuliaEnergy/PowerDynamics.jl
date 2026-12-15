@@ -135,10 +135,10 @@ function _init_from_pf(
 
     passed = pf_overrides(nw, pfs; carryover)
     if verbose
-        n(kind) = count(==(kind), values(passed.kinds))
-        println("Powerflow models: $(n(:same)) components are the same model, $(n(:whole)) are \
-                 replaced as a whole, $(n(:injectors)) buses injector by injector.")
         if !isempty(passed.nearmisses)
+            n(kind) = count(==(kind), values(passed.kinds))
+            println("Powerflow models: $(n(:same)) components are the same model, $(n(:whole)) are \
+                    replaced as a whole, $(n(:injectors)) buses injector by injector.")
             shown = join(first(passed.nearmisses, 5), ", ")
             more = length(passed.nearmisses) > 5 ? ", ..." : ""
             println("  $(length(passed.nearmisses)) of the buses replaced as a whole share some \

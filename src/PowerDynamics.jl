@@ -71,7 +71,7 @@ using OrderedCollections: OrderedDict
 export show_powerflow, check_base_consistency
 include("powerflow/pfutils.jl")
 
-export PFInitConstraint, @pfinitconstraint, PFInitFormula, @pfinitformula, copy_pf_parameters
+export PFInitConstraint, @pfinitconstraint, PFInitFormula, @pfinitformula
 include("powerflow/pfinitformulas.jl")
 
 export has_pfmodel, get_pfmodel, set_pfmodel!, delete_pfmodel!

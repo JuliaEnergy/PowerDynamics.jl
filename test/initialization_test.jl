@@ -169,10 +169,6 @@ end
         set_pfcallback!(em, (cb2, cb1))
         @test get_pfcallbacks(nw, eidx) == [cb2, cb1]
         @test delete_pfcallbacks!(em) && !has_pfcallback(em)
-
-        f1 = copy_pf_parameters(em)
-        f2 = copy_pf_parameters(em)
-        @test f1 == f2
     end
 
     @testset "test pfinitformula" begin
@@ -205,15 +201,16 @@ end
         s1 = initialize_from_pf(nw; pfs=pfs, pfnw=nothing, pfs0=nothing, carryover=false, subverbose=EIndex(9));
         @test s1.p.e[9, :pibranch₊active] ≈ pfs0.p.e[9, :pibranch₊active] atol=1e-10
 
-        # alternative, we can use the copy formula to copy them over
+        # alternative, a pf init formula copies them over
         for i in 1:ne(nw)
             em = nw[EIndex(i)]
             # set default again
             param = only(filter(s -> contains(string(s), "active"), psym(em)))
             set_default!(em, param, 1.0)
 
-            # add copy formula
-            form = copy_pf_parameters(em)
+            form = PFInitFormula([param], Symbol[], [param]) do res, _, pfu
+                res[param] = pfu[param]
+            end
             add_pfinitformula!(em, form)
         end
 
