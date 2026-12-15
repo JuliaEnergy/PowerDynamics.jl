@@ -5,7 +5,7 @@ initialize_from_pf_docstring = raw"""
         subverbose = false,
         sparsepf = nothing, # nothing -> true for large nw
         pfnw = powerflow_model(nw; sparse=sparsepf),
-        pfs0 = powerflow_start(pfnw),
+        pfs0 = NWState(pfnw; guess=:states),
         pfs = solve_powerflow(nw; pfnw, pfs0, verbose),
         carryover = true,
         check = :error,
@@ -24,7 +24,7 @@ Per default, the powerflow solution is computed as
 
 ```julia
 pfnw = powerflow_model(nw)                     # get powerflow network model
-pfs0 = powerflow_start(pfnw)                   # start values of the powerflow
+pfs0 = NWState(pfnw; guess=:states)            # start values of the powerflow
 pfs = solve_powerflow(nw; pfnw, pfs0, verbose) # solve powerflow
 ```
 
@@ -121,7 +121,6 @@ function _init_from_pf(
 
     if isnothing(pfs)
         pfnw = isnothing(pfnw) ? powerflow_model(nw; sparse=sparsepf) : pfnw
-        pfs0 = isnothing(pfs0) ? powerflow_start(pfnw) : pfs0
         pfs = solve_powerflow(nw; pfnw, pfs0, verbose, sparse=sparsepf, check)
     else
         check_base_consistency(pfs; check)

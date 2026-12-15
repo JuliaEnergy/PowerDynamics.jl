@@ -3,7 +3,7 @@
         nw;
         sparse=nothing, # nothing -> true for large nw
         pfnw=powerflow_model(nw; sparse),
-        pfs0=powerflow_start(pfnw),
+        pfs0=NWState(pfnw; guess=:states),
         tol=1e-8, maxswitch=100,
         verbose=true, check=:error, warn=true, external_angle_ref=false,
         alg=nothing,
@@ -29,8 +29,9 @@ which gets a read only snapshot of the solution and returns what it wants change
 for their limits.
 
 ## Keywords
-- `pfnw`, `pfs0`: the powerflow network and its start values, see [`powerflow_start`](@ref).
-  States without a value in a `pfs0` passed in start from their guess.
+- `pfnw`, `pfs0`: the powerflow network and its start values. By default every parameter is at
+  its default and every state starts from its default or guess; a guess never stands in for a
+  parameter. `pfs0` can be mutated to adjust parameters for example.
 - `tol`: accuracy of the solve in pu, voltages on the base of their bus and powers on the
   system base. The callbacks get it too, a limit only counts as violated beyond it.
 - `maxswitch`: maximal number of switching rounds, `0` solves without any switching
@@ -48,7 +49,7 @@ function solve_powerflow(
     nw;
     warn=true, external_angle_ref=false, sparse=nothing, # read below
     pfnw=powerflow_model(nw; external_angle_ref, warn, sparse),
-    pfs0=powerflow_start(pfnw),
+    pfs0=nothing,
     tol=1e-8, maxswitch=100,
     verbose=true, check=:error,
     alg=nothing,
@@ -58,16 +59,32 @@ function solve_powerflow(
     eidxs = [EIndex(i) for (i, c) in pairs(pfnw.im.edgem) if has_pfcallback(c)]
     switching = vcat(vidxs, eidxs)
 
-    pfs = copy(pfs0)
-    missing_start = findall(isnan, uflat(pfs))
-    if !isempty(missing_start)
-        # a pfs0 like NWState(pfnw) has the parameters but no start values for the states
-        guessed = uflat(NWState(pfnw; guess=true))
-        uflat(pfs)[missing_start] .= guessed[missing_start]
+    if isnothing(pfs0)
+        pfs0 = NWState(pfnw; guess=:states)
+    else
+        # for user provided pfs0 check for missing start values and supply guesses
+        # this makes NWState(pfnw) work directly most of the time
+        pfs0 = copy(pfs0)
+        missing_start = findall(isnan, uflat(pfs0))
+        if !isempty(missing_start)
+            guessed = uflat(NWState(pfnw; guess=:states))
+            uflat(pfs0)[missing_start] .= guessed[missing_start]
+        end
     end
-    check_base_consistency(pfs; check)
-    check_pshares(pfs)
-    check_qshares(pfs, switching)
+    # find_fixpoint would fail on these too, but without saying that it is the powerflow
+    nostart = findall(isnan, uflat(pfs0))
+    if !isempty(nostart)
+        names = SII.variable_symbols(pfnw)[nostart]
+        n = length(names)
+        counted = n == 1 ? "1 state has" : "$n states have"
+        more = n > 5 ? " and $(n - 5) more" : ""
+        error("The powerflow cannot start: $counted neither a value in pfs0 nor a guess: \
+               $(join(first(names, 5), ", "))$more. Give them a guess on the powerflow model or \
+               set them in pfs0.")
+    end
+    check_base_consistency(pfs0; check)
+    check_pshares(pfs0)
+    check_qshares(pfs0, switching)
 
     if warn && sparse === true && isnothing(pfnw.jac_prototype)
         @warn "sparse=true only applies to the pfnw built by solve_powerflow. The given pfnw \
@@ -75,7 +92,7 @@ function solve_powerflow(
                set_jac_prototype!(pfnw)."
     end
     # the callbacks look at a solution, so the network as given has to solve first
-    pfs = find_fixpoint(pfnw, pfs; alg, tol, kwargs...)
+    pfs = find_fixpoint(pfnw, pfs0; alg, tol, kwargs...)
 
     # the applied proposals of every round, and how many there were to choose from
     history = Vector{Pair{Any,PFProposal}}[]
@@ -123,64 +140,6 @@ function solve_powerflow(
     warn && warn_parallel_oltc(pfs0, pfs)
     verbose && show_powerflow(pfs)
     pfs
-end
-
-"""
-    powerflow_start(pfnw) -> NWState
-
-The start values of [`solve_powerflow`](@ref) unless `pfs0` is given: every parameter at its
-default and every state at its guess. For the busbar those guesses are a flat start (`u_r=1`,
-`u_i=0`). A parameter without a default stays `NaN`, a guess never stands in for it. The solve
-fails on such a parameter only if the equations read it.
-
-To align the powerflow with the component init rules:
-- symbols with defaults (or formulas) are considered fixed during the solve,
-- symbols with guesses (or guess formulas) are considered free.
-
-However, since ND's [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) currently always
-considers all parameters fixed and all states free, we require exactly that from the metadata.
-While conservative now, this will allow an easy transition to better OP finding algorithms
-respecting the default/guess split.
-
-To start from other values or to change a parameter for one solve, change the returned state
-and pass it as `pfs0`.
-"""
-function powerflow_start(pfnw)
-    # asked from the metadata, since an init left over from an earlier run is no default
-    pinned = []
-    for (Idx, comps) in ((VIndex, pfnw.im.vertexm), (EIndex, pfnw.im.edgem))
-        for (i, cm) in pairs(comps), s in sym(cm)
-            has_default(cm, s) && push!(pinned, Idx(i, s))
-        end
-    end
-    if !isempty(pinned)
-        shown = join(first(pinned, 10), ", ")
-        error("The powerflow solves for every state, but $(length(pinned)) states of the \
-               powerflow network have a default: $shown. A start value of a state is a guess, \
-               what the powerflow should hold is a parameter.$(_dynamic_model_hint(pfnw))")
-    end
-
-    # Guesses only go to the states. A parameter without a default stays NaN, which the solve
-    # only trips over if the equations read it.
-    pfs = NWState(pfnw)
-    guessed = NWState(pfnw; guess=true)
-    uflat(pfs) .= uflat(guessed)
-    missing_start = findall(isnan, uflat(pfs))
-    if !isempty(missing_start)
-        names = SII.variable_symbols(pfnw)[missing_start]
-        shown = join(first(names, 10), ", ")
-        error("$(length(names)) states of the powerflow network have no guess to start the \
-               solve from: $shown.$(_dynamic_model_hint(pfnw))")
-    end
-    pfs
-end
-function _dynamic_model_hint(nw)
-    comps = Iterators.flatten((nw.im.vertexm, nw.im.edgem))
-    if any(has_pfmodel, comps) || !iszero(nw.mass_matrix)
-        " This network looks like a dynamic model, did you mean to pass powerflow_model(nw)?"
-    else
-        ""
-    end
 end
 
 # Ask every switching component, worst violation first. They all read from one snapshot, which

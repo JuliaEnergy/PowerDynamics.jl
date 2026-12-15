@@ -1789,7 +1789,7 @@ end
 @testset "a parameter changed in pfs0 holds for that run" begin
     nw = own_pf_grid()
     pfnw = powerflow_model(nw)
-    pfs0 = powerflow_start(pfnw)
+    pfs0 = NWState(pfnw; guess=:states)
     pfs0.p.e[3, :pi₊active] = 0
     pfs0.p.v[3, :load₊P] = -0.7
     pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
@@ -1809,7 +1809,7 @@ end
     # P and Q of the load have no default, so the powerflow needs them from pfs0
     nw = own_pf_grid(; load=PQConstraint(; name=:load))
     pfnw = powerflow_model(nw)
-    pfs0 = powerflow_start(pfnw)
+    pfs0 = NWState(pfnw; guess=:states)
     @test isnan(pfs0.p.v[3, :load₊P])
     pfs0.p.v[3, :load₊P] = -0.5
     pfs0.p.v[3, :load₊Q] = -0.1
@@ -1825,7 +1825,7 @@ end
     @test !has_default(nw[VIndex(3)], :load₊P)
     @test get_initial_state(nw[VIndex(3)], :load₊P) == -0.5
     # the next powerflow does not know them any more
-    @test isnan(powerflow_start(powerflow_model(nw)).p.v[3, :load₊P])
+    @test isnan(NWState(powerflow_model(nw); guess=:states).p.v[3, :load₊P])
 end
 
 @testset "a line reused under buses with another Vbase" begin

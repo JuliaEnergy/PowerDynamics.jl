@@ -178,7 +178,7 @@ end
     @testset "test pfinitformula" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
         pfnw = powerflow_model(nw)
-        pfs0 = powerflow_start(pfnw)
+        pfs0 = NWState(pfnw; guess=:states)
         pfs0.p.e[9, :pibranch₊active] = 0 # deactivate a line
         pfs = solve_powerflow(pfnw; pfs0)
         @test pfs.p.e[9, :pibranch₊active] == 0
@@ -227,7 +227,7 @@ end
         delete_default!(pfnw[VIndex(3)], :P)
         set_guess!(pfnw[VIndex(3)], :P, 0.5)
         # a guess never stands in for the default of a parameter, it stays NaN
-        @test isnan(powerflow_start(pfnw).p.v[3, :P])
+        @test isnan(NWState(pfnw; guess=:states).p.v[3, :P])
         @test_throws NetworkInitError solve_powerflow(nw; pfnw, verbose=false)
 
         # in a pfs0 passed in the states start from their guesses, the parameter has to be given
@@ -239,16 +239,14 @@ end
         @test !any(isnan, uflat(pfs))
         @test any(isnan, uflat(pfs0))   # the start state is left alone
 
-        # a default on a state would pin it, which the powerflow cannot do
+        # a state without any start value cannot be solved for
+        delete_guess!(pfnw[VIndex(3)], :busbar₊u_i)
+        @test_throws "The powerflow cannot start" solve_powerflow(nw; pfnw, pfs0, verbose=false)
+
+        # a default on a state is only where it starts
         set_default!(pfnw[VIndex(3)], :P, 0.85)
         set_default!(pfnw[VIndex(3)], :busbar₊u_i, 0.0)
-        err = try powerflow_start(pfnw) catch e; e end
-        @test occursin("have a default", err.msg)
-        @test !occursin("looks like a dynamic model", err.msg)
-
-        # the errors hint at a dynamic network passed by mistake
-        set_default!(nw[VIndex(1)], first(sym(nw[VIndex(1)])), 0.0)
-        @test_throws "looks like a dynamic model" powerflow_start(nw)
+        @test !any(isnan, uflat(solve_powerflow(nw; pfnw, verbose=false)))
     end
 
     @testset "Test handling of keyword overrides in initialize_from_pf" begin

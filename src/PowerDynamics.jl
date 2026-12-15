@@ -55,7 +55,7 @@ include("powerflow/lowering.jl")
 
 include("powerflow/compile.jl")
 
-export solve_powerflow, powerflow_start
+export solve_powerflow
 include("powerflow/solve.jl")
 
 export initialize_from_pf!, initialize_from_pf

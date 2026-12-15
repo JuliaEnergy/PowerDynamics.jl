@@ -82,7 +82,6 @@ PowerDynamics.CapabilityCurve
 ### Power Flow Solution Functions
 ```@docs
 solve_powerflow
-powerflow_start
 initialize_from_pf!
 initialize_from_pf
 show_powerflow
