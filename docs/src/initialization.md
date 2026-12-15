@@ -138,8 +138,8 @@ Now fix the terminal quantities to the power flow values and demand that nothing
 
 ```math
 \begin{aligned}
-\color{red}{0} &= f(x, \color{red}{i}, p)\\
-\color{red}{u} &= g(x, p)
+\textcolor{red}{0} &= f(x, \textcolor{red}{i}, p)\\
+\textcolor{red}{u} &= g(x, p)
 \end{aligned}
 ```
 

@@ -44,7 +44,6 @@ using Sparspak
 
 ## Load the network models from previous parts
 EXAMPLEDIR = joinpath(pkgdir(PowerDynamics), "docs", "examples")
-include(joinpath(EXAMPLEDIR, "ieee39_part1.jl"))  # Creates the basic network model
 include(joinpath(EXAMPLEDIR, "ieee39_part3.jl"))  # Provides initialized network and reference solution
 nothing #hide #md
 
@@ -204,8 +203,8 @@ droop_bus_template #hide #md
 
 #=
 We see that the droop inverter has 3 free parameters (you can check `free_p(droop_bus_template)` or `dump_initial_state(droop_bus_template)`).
-Therefore, similar to what we did in [Part II](@ref ieee39-part2), we need to help the initialization
-by attaching an additional initialization formula to the bus:
+Therefore we need to help the initialization by attaching an additional initialization formula
+to the bus, as described in [Advanced Component Initialization](@ref):
 =#
 set_initformula!(
     droop_bus_template,
