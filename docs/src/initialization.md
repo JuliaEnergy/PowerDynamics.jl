@@ -36,7 +36,7 @@ using PowerDynamics.Library
 # bus 1: an algebraic slack, i.e. a stiff connection to the rest of the grid
 slackbus = compile_bus(SlackAlgebraic(; name=:slack); vidx=1)
 
-# bus 2: a swing-equation machine. `pf=` attaches its power flow stand-in, see step 1
+# bus 2: a swing-equation machine. `pf=` declares how it behaves in the power flow, see step 1
 machine = Swing(; name=:machine)
 genbus = compile_bus(machine; name=:genbus, vidx=2, pf=pfPV(P=0.8, V=1.02))
 
@@ -52,60 +52,59 @@ magnitude, and its rotor angle. Those are outcomes of the initialization, not in
 
 ## Step 1: The power flow model
 
-The power flow model is a second, purely algebraic network with the same topology as the
-dynamic one. Each dynamic component needs a static stand-in, and there are three ways to get
-one:
+The power flow runs on a second, purely static network with the same graph as the dynamic one.
+[`powerflow_model`](@ref) derives it from the dynamic network, component by component.
 
-1. **Attach one**, either with the `pf` keyword of [`compile_bus`](@ref) (as above) or
-   afterwards with [`set_pfmodel!`](@ref). PowerDynamics ships the classical bus types:
+A component without dynamics of its own is already a valid power flow model and goes in as it
+is. This covers static loads, pi-lines, transformers and the algebraic slack.
 
-   | constructor | fixes | free |
-   |:--|:--|:--|
-   | [`pfSlack`](@ref) | voltage magnitude and angle | P, Q |
-   | [`pfPV`](@ref) | active power and voltage magnitude | Q, angle |
-   | [`pfPQ`](@ref) | active and reactive power | voltage magnitude and angle |
+If that is not enough, you specify how the component should behave during the power flow,
+either with the `pf` keyword of [`compile_bus`](@ref) (as above) or with
+[`set_pfmodel!`](@ref). Three presets cover the classical bus types:
 
-2. **Nothing** — if the component has no dynamics of its own it is already a valid power flow
-   model and is used as-is. This covers all static loads, pi-lines, transformers and the
-   algebraic slack.
+| preset | fixes | free |
+|:--|:--|:--|
+| [`pfSlack`](@ref) | voltage magnitude and angle | P, Q |
+| [`pfPV`](@ref) | active power and voltage magnitude | Q, angle |
+| [`pfPQ`](@ref) | active and reactive power | voltage magnitude and angle |
 
-3. A **hand-written static model** for anything the three constructors do not cover, attached
-   with [`set_pfmodel!`](@ref) like any other.
-
-[`powerflow_model`](@ref) assembles the static network from those pieces. Per component it
-checks the `:pfmodel` metadata — which is what the `pf` keyword and [`set_pfmodel!`](@ref)
-write — and falls back to the component itself when there is none. The result is an ordinary
-[`Network`](@extref NetworkDynamics.Network) in the NetworkDynamics sense, with the same graph
-as the dynamic one:
+They return a [`PowerflowSpec`](@ref), not a model: `powerflow_model` builds the static model
+from it. A hand-written static model can be passed in the same way and is used as it is.
 
 ```@example init
 pfnw = powerflow_model(nw)
 ```
 
-!!! note "Voltage sources and current sources"
-    A power flow model must have the same inputs and outputs as the component it replaces. If
-    your bus is a *current source* rather than the usual voltage source, its power flow model
-    has to be one too — the `pf*` constructors take a `current_source=true` keyword for that.
-    See [On Voltage and Current Sources](@ref vc-and-cs).
+The result is an ordinary [`Network`](@extref NetworkDynamics.Network) in the NetworkDynamics
+sense. Its components are copies, so changing them does not change `nw`.
 
-## Step 2: Solving the power flow
+## Step 2: Start values
 
-[`solve_powerflow`](@ref) does two things. It builds the start values with
-[`powerflow_start`](@ref): every parameter at its default and every state at its `guess`, which
-for the busbar voltages is a flat start (`u_r=1`, `u_i=0`). Then it calls
-NetworkDynamics' [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint), which solves the
-algebraic system with [NonlinearSolve.jl](https://github.com/SciML/NonlinearSolve.jl):
+The power flow is a nonlinear problem and needs a point to start from:
 
 ```@example init
-pfs = solve_powerflow(nw)
+pfs0 = NWState(pfnw; guess=:states)
 ```
+
+Every parameter is at its default and every state at its default or `guess`,
+which for the busbar voltages is a flat start (`u_r=1`, `u_i=0`). This state is
+also the place to change the scenario without touching the model: a parameter
+changed here, a setpoint for example, holds for this power flow only.
+
+## Step 3: Solving the power flow
+
+```@example init
+pfs = solve_powerflow(nw; pfnw, pfs0)
+```
+
+[`solve_powerflow`](@ref) solves the static network. After that, components may switch modes:
+a unit at its reactive power limit gives up the voltage, a tap changer steps. The network is
+solved again until no component wants a change. The presets in this example have no limits,
+so a single solve is enough.
 
 The result is an [`NWState`](@extref NetworkDynamics.NWState) of the *power flow* network —
 the same kind of object a simulation works with, so all of the usual symbolic indexing
-applies. Note how little is left to solve: the slack pins its own voltage, so the entire
-problem is the two voltage components of bus 2.
-
-[`show_powerflow`](@ref) collects the four classical quantities per bus into a table:
+applies. [`show_powerflow`](@ref) collects the four classical quantities per bus into a table:
 
 ```@example init
 show_powerflow(pfs)
@@ -119,23 +118,12 @@ the voltage magnitude included:
 pfs[VIndex(2, :busbar₊u_mag)]
 ```
 
-## Step 3: Interface values
-
-The power flow state and the dynamic network share the same *network interface*: buses take
-currents and produce voltages, lines take voltages and produce currents. So the solution can
-be handed over one component at a time — this is what [`interface_values`](@extref
-NetworkDynamics.interface_values) extracts:
-
-```@example init
-interface_values(pfs)
-```
-
-Four numbers per bus (`busbar₊u_r`, `busbar₊u_i`, `busbar₊i_r`, `busbar₊i_i`) and eight per
-line (the same, for the `src` and `dst` ends). **Nothing else crosses over.** Whatever a
-component needs beyond these four numbers, it has to determine on its own — which is exactly
-what the next step does.
-
 ## [Step 4: Initializing the components](@id component-init-core)
+
+[`initialize_from_pf`](@ref) takes the power flow solution over to the dynamic network. It
+hands over the voltage and the current at every bus and line end. Where a component is its own
+power flow model, like the line here, its states and parameters go over too (see `carryover`
+in the docstring). Then it initializes every component on its own around those values.
 
 Take a single bus. Its model is an input-output system
 
@@ -177,15 +165,12 @@ genbus
 Two states and two parameters carry only a guess: `machine₊ω`, `machine₊θ`, `machine₊Pm`,
 `machine₊V`. Four unknowns for ``2 + 2`` equations — exactly determined.
 
-The terminal voltages do carry defaults (the flat start `1` and `0`) and the terminal currents
-carry none — either way the interface values from step 3 take over. They enter as overrides
-and show up as `Additional defaults` in the log below.
-
-[`initialize_from_pf!`](@ref) does steps 1–3 internally and then solves this problem for
-every component. With `subverbose=true` it reports what it did:
+The terminal voltages and currents carry only guesses. The power flow values pin them for the
+initialization and show up as `Additional defaults` in the log below. With `subverbose=true`
+the initialization reports what it did per component:
 
 ```@example init
-s0 = initialize_from_pf!(nw; subverbose=true)
+s0 = initialize_from_pf(nw; pfs, subverbose=true)
 nothing # hide
 ```
 
@@ -219,42 +204,17 @@ the bus voltage angle. None of the three was ever specified by hand.
     Afterwards the residual of the *complete* network is checked, which is what the closing
     `Initialized network with residual …` line reports.
 
-## Step 5: Per-unit base consistency
+## All steps in one call
 
-Finally [`check_base_consistency`](@ref) verifies that the per-unit bases actually fit
-together: one `Sbase`/`ωbase`/`ωframe` for the whole network, and a `Vbase` on each line end
-matching the bus it is attached to. Mismatched bases do not fail loudly on their own — they
-just silently produce wrong numbers — which is why this runs on every initialization. Use
-`check=:warn` or `check=:none` if you have a good reason to allow a mismatch.
-
-## The steps, and what wraps them
-
-Written out, with the braces showing which wrapper covers which steps:
+The keywords of [`initialize_from_pf`](@ref) default to the steps above, each one fed by the
+one before. Without any of them it runs the whole chain:
 
 ```julia
-# extract the powerflow model                # ⎫                 ⎫
-pfnw = powerflow_model(nw)                   # │                 │
-# starting guess for the powerflow           # ⎬ solve_powerflow │
-pfs0 = powerflow_start(pfnw)                 # │                 │
-# solve the algebraic network                # │                 │
-pfs = find_fixpoint(pfnw, pfs0)              # ⎭                 ⎬ initialize_from_pf[!]
-# extract the interface (u/i) values         #                   │
-interf = interface_values(pfs)               #                   │
-# initialize every component around them     #                   │
-s0 = initialize_componentwise[!](            #                   │
-    nw; default_overrides = interf           #                   │
-)                                            #                   │
-# verify the per-unit bases                  #                   │
-check_base_consistency(s0)                   #                   ⎭
+s0 = initialize_from_pf(nw)
 ```
 
-Every one of these is a public function, so the step-wise interface is there whenever you want
-full control: swap out one stage, inspect an intermediate result, or reuse a single power flow
-solution across several dynamic networks.
-
-The sketch is slightly simplified — `initialize_from_pf[!]` also specializes
-power-flow-dependent initialization rules, if a component carries any. See
-[The full pipeline](@ref) for that version.
+Pass `pfnw`, `pfs0` or `pfs` to replace a step with your own result. Passing `pfs` skips the
+power flow, which is how one solution initializes several dynamic networks.
 
 ## Using the result
 
@@ -270,10 +230,13 @@ sol.retcode
 Nothing happens over that second, which is the point: a steady state stays where it is until
 something disturbs it.
 
-The mutating version (`!` at the end) writes the results back into the component metadata, so
-`NWState(nw)` returns the initialized state again and later calls start from it. The non-mutating
-[`initialize_from_pf`](@ref) leaves the network untouched and only returns the state — useful
-when you initialize the same network for several scenarios.
+!!! tip "Mutating and non-mutating initialization"
+    [`initialize_from_pf`](@ref) only returns the state and leaves `nw` untouched. The mutating
+    [`initialize_from_pf!`](@ref) also stores the result in every component, so `NWState(nw)`
+    returns the initialized state and tools that look at a single component, like
+    [`dump_initial_state`](@extref NetworkDynamics.dump_initial_state), see it too. The
+    defaults and guesses of the components stay as they were, so the next power flow still
+    starts from the model as you set it up.
 
 ## When initialization fails
 
@@ -281,14 +244,14 @@ The two steps fail in recognizably different ways.
 
 **The power flow does not converge.** Then no dynamic component is even attempted. Usually
 the setpoints are infeasible (too much load for the network, a voltage that cannot be held)
-or the flat start is too far from the solution. You can pass a better starting point via
-`pfs0`, or solve the power flow separately with [`solve_powerflow`](@ref) and hand the result
-in as `pfs=`.
+or the flat start is too far from the solution; a better start goes into `pfs0`. If the
+components keep switching modes without coming to an end, [`solve_powerflow`](@ref) throws a
+[`PFSwitchingError`](@ref) which carries the last solution.
 
 **A component cannot be initialized.** The log names it and the message says what went wrong:
 
 - *"Initialization problem is underconstrained (N vars for M equations)"* — the component has
-  more unknowns than the interface values determine. Typical for a bus carrying several
+  more unknowns than the power flow values determine. Typical for a bus carrying several
   injectors: nothing tells the solver how the power splits between them. This is a property of
   the model, and the fix belongs in the model — see
   [Advanced Component Initialization](@ref).
@@ -297,7 +260,6 @@ in as `pfs=`.
   outside its range), or the solver converged to a different root than intended. Inspect the
   component with [`dump_initial_state`](@extref NetworkDynamics.dump_initial_state) and give
   the free symbols better guesses.
-- *the bases are inconsistent* — see step 5 above.
 
 !!! tip "Handing a failed initialization to an LLM"
     LLMs are good at finding initialization problems in user-defined models, provided they get
@@ -306,7 +268,7 @@ in as `pfs=`.
     ```@example init
     set_default!(nw[VIndex(2)], :machine₊V, 1.0)
     try#hide
-    initialize_from_pf!(nw)
+    initialize_from_pf(nw)
     @assert false "Expected to throw"#hide
     catch e#hide
     e isa AssertionError && rethrow()#hide
@@ -316,13 +278,14 @@ in as `pfs=`.
     Initialization fails, and the error already reports the residual of every model equation.
     To inspect the failed state instead of just the error, run it again with the tolerance
     checks disabled — the log then also shows that the problem became overconstrained, three
-    unknowns for four equations:
+    unknowns for four equations. This time we use the mutating [`initialize_from_pf!`](@ref),
+    which also stores the result in the components:
     ```@example init
     initialize_from_pf!(nw; tol=Inf, nwtol=Inf, subverbose=[VIndex(2)])
     nothing # hide
     ```
-    Now that initialization ran through, its result is stored in the metadata of
-    `nw[VIndex(2)]`. Let's dump the residual together with the full equations:
+    The defaults and guesses of `nw[VIndex(2)]` stay as they were, but the component now knows
+    its initialized state. Let's dump the residual together with the full equations:
     ```@example init
     comp = nw[VIndex(2)]
     init_residual(comp; verbose=true)
