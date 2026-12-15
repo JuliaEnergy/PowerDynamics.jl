@@ -151,12 +151,12 @@ initialize_component(gen; default_overrides=interf_v30)</code></pre><pre class="
    - :ctrld_gen₊machine₊δ    (guess= 0)
    - :ctrld_gen₊avr₊vref     (guess= 1)
    - :ctrld_gen₊gov₊p_ref    (guess= 1)
- - Initialization successful with residual 1.5850427730389414e-14
+ - Initialization successful with residual 2.7277704573167904e-14
    - :ctrld_gen₊gov₊xg2      =&gt;  0.25
    - :ctrld_gen₊gov₊xg1      =&gt;  0.25
    - :ctrld_gen₊avr₊vr       =&gt; -0.058633
    - :ctrld_gen₊avr₊vm       =&gt;  1.0475
-   - :ctrld_gen₊avr₊v_fb     =&gt;  1.5912e-24
+   - :ctrld_gen₊avr₊v_fb     =&gt;  1.9655e-24
    - :ctrld_gen₊avr₊vfout    =&gt;  1.2089
    - :ctrld_gen₊machine₊ψ″_q =&gt; -0.12223
    - :ctrld_gen₊machine₊ψ″_d =&gt;  1.0583
@@ -189,12 +189,12 @@ dump_initial_state(gen; obs=false)</code></pre><pre class="documenter-example-ou
    - :ctrld_gen₊machine₊δ    (guess= 0)
    - :ctrld_gen₊avr₊vref     (guess= 1)
    - :ctrld_gen₊gov₊p_ref    (guess= 1)
- - Initialization successful with residual 1.5850427730389414e-14
+ - Initialization successful with residual 2.7277704573167904e-14
    - :ctrld_gen₊gov₊xg2      =&gt;  0.25
    - :ctrld_gen₊gov₊xg1      =&gt;  0.25
    - :ctrld_gen₊avr₊vr       =&gt; -0.058633
    - :ctrld_gen₊avr₊vm       =&gt;  1.0475
-   - :ctrld_gen₊avr₊v_fb     =&gt;  1.5912e-24
+   - :ctrld_gen₊avr₊v_fb     =&gt;  1.9655e-24
    - :ctrld_gen₊avr₊vfout    =&gt;  1.2089
    - :ctrld_gen₊machine₊ψ″_q =&gt; -0.12223
    - :ctrld_gen₊machine₊ψ″_d =&gt;  1.0583
@@ -210,7 +210,7 @@ dump_initial_state(gen; obs=false)</code></pre><pre class="documenter-example-ou
 <span class="sgr1">States:</span>
   busbar₊u_i                     = <span class="sgr33">-0.060919</span>   (guess  0)
   busbar₊u_r                     = <span class="sgr33"> 1.0457</span>     (guess  1)
-  ctrld_gen₊avr₊v_fb             = <span class="sgr33"> 1.5912e-24</span> (guess  0)
+  ctrld_gen₊avr₊v_fb             = <span class="sgr33"> 1.9655e-24</span> (guess  0)
   ctrld_gen₊avr₊vfout            = <span class="sgr33"> 1.2089</span>     (guess  1) (bounds 0.0..Inf)
   ctrld_gen₊avr₊vm               = <span class="sgr33"> 1.0475</span>     (guess  1)
   ctrld_gen₊avr₊vr               = <span class="sgr33">-0.058633</span>   (guess  0)
@@ -315,7 +315,7 @@ initialize_component!(vm_manual)</code></pre><pre class="documenter-example-outp
    - :machine₊δ       (guess= 0)
    - :machine₊vf_set  (guess= 1)
    - :machine₊τ_m_set (guess= 1)
- - Initialization successful with residual 1.2759363676285662e-15
+ - Initialization successful with residual 1.2759971882050566e-15
    - :machine₊ψ″_q    =&gt; -0.1506
    - :machine₊ψ″_d    =&gt;  1.0219
    - :machine₊E′_d    =&gt;  0.10354
@@ -345,7 +345,7 @@ set_initformula!(vm_formula, formula)</code></pre><pre class="documenter-example
    - :machine₊δ       (guess= 0)
    - :machine₊vf_set  (guess= 1)
    - :machine₊τ_m_set (guess= 1)
- - Initialization successful with residual 1.2759363676285662e-15
+ - Initialization successful with residual 1.2759971882050566e-15
    - :machine₊ψ″_q    =&gt; -0.1506
    - :machine₊ψ″_d    =&gt;  1.0219
    - :machine₊E′_d    =&gt;  0.10354
@@ -380,7 +380,7 @@ set_initconstraint!(vm_constraint, constraint)</code></pre><pre class="documente
    - :machine₊vf_set  (guess= 1)
    - :machine₊τ_m_set (guess= 1)
    - :ZIPLoad₊Vset    (guess= 1)
- - Initialization successful with residual 1.2760160056558005e-15
+ - Initialization successful with residual 1.258010099528905e-15
    - :machine₊ψ″_q    =&gt; -0.1506
    - :machine₊ψ″_d    =&gt;  1.0219
    - :machine₊E′_d    =&gt;  0.10354
@@ -391,7 +391,35 @@ set_initconstraint!(vm_constraint, constraint)</code></pre><pre class="documente
    - :machine₊τ_m_set =&gt;  0.1
    - :ZIPLoad₊Vset    =&gt;  1.03</code></pre><p>For this particular case, method (2) is the way to go. However there are cases where the constraint is more complex and cannot be expressed as a formula.</p><p>See NetworkDynamics docs on <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/initialization/#Advanced-Component-Initialization%3A-Formulas-and-Constraints">Advanced Component Initialization: Formulas and Constraints</a> and the PowerDynamics specific extension <a href="../../advanced_initialization/#Advanced-Component-Initialization">Advanced Component Initialization</a> for more information on method 2 and 3.</p><h2 id="initialize-all-components"><a class="docs-heading-anchor" href="#initialize-all-components">Automatic Initialization of Full Network</a><a id="initialize-all-components-1"></a><a class="docs-heading-anchor-permalink" href="#initialize-all-components" title="Permalink"></a></h2><p>Let&#39;s return from our excursion into individual component initialization and focus on the whole network again. As we&#39;ve just seen, we have structurally underconstrained components in the network. Let&#39;s define the init formulas for the two buses which have loads and machines:</p><pre><code class="language-julia hljs">formula = @initformula :ZIPLoad₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
 set_initformula!(nw[VIndex(31)], formula)
-set_initformula!(nw[VIndex(39)], formula)</code></pre><p>With that, the componentwise initialization of the whole network is possible.</p><p>We start by with <a href="../../API/#PowerDynamics.solve_powerflow"><code>solve_powerflow</code></a>, which extracts the powerflow models from each component, builds the (static) power flow network and solves the problem using a root-finding algorithm.</p><pre><code class="language- hljs">pfs = solve_powerflow(nw)
-nothing #hide</code></pre><p>Next, we get the voltages and the currents at the buses from the powerflow state. Those <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.interface_values"><code>interface_values</code></a> are the shared state between the power flow model and the full dynamic model.</p><pre><code class="language- hljs">interf = interface_values(pfs)
-nothing #hide</code></pre><p>Lastly, we initialize the components one by one around the state prescribed by the power flow solution (i.e. we initialize the components, such that their steady state reproduces the bus voltages and currents from the power flow solution). For that we use <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.initialize_componentwise%21"><code>initialize_componentwise!</code></a>.</p><pre><code class="language- hljs">initialize_componentwise!(nw; default_overrides=interf)
-nothing #hide</code></pre><p>Since this init flow is so typical, there is a power dynamics specific wrapper around it. We can just use <a href="../../API/#PowerDynamics.initialize_from_pf!"><code>initialize_from_pf!</code></a> to do everything from exporting the power flow model, finding the fixpoint and initializing all components based on the PF solution:</p><pre><code class="language- hljs">s0 = initialize_from_pf!(nw)</code></pre><h2 id="Voltage-Bases-of-the-Lines"><a class="docs-heading-anchor" href="#Voltage-Bases-of-the-Lines">Voltage Bases of the Lines</a><a id="Voltage-Bases-of-the-Lines-1"></a><a class="docs-heading-anchor-permalink" href="#Voltage-Bases-of-the-Lines" title="Permalink"></a></h2><p>Initialization is also where the lines learn their voltage bases. In <a href="../ieee39_part1/#ieee39-part1">Part I</a> we set <code>busbar₊Vbase</code> on every bus from <code>bus.csv</code>, but we never touched the lines. A <code>LineEnd</code> does not carry a value of its own: it declares that its <code>Vbase</code> is inherited from the bus on that side of the line, and the inheritance is resolved here, when the line is initialized in the context of its neighbours.</p><p>The effect is easiest to see on a transformer, whose two ends sit at genuinely different voltage levels — branch 41 connects the 345 kV grid (bus 25) to a 16.5 kV generator bus (37). Lets check the voltage bases for both ends of that line:</p><pre><code class="language- hljs">s0.e(25=&gt;37, r&quot;Vbase$&quot;)</code></pre><p>To cross check, lets check the voltage base of the two buses themselves:</p><pre><code class="language- hljs">s0.v([25,37], :busbar₊Vbase)</code></pre><p>Only the SI observables depend on this — the dynamics are formulated in per unit throughout — but it means <code>u_kV</code>, <code>P_MW</code> and friends report the right numbers on both sides without anyone having to keep a table of line voltage levels in sync with the buses.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part1/">« IEEE39 Part I: Modeling</a><a class="docs-footer-nextpage" href="../ieee39_part3/">IEEE39 Part III: Simulation »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 14 December 2026 16:33">Monday 14 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+set_initformula!(nw[VIndex(39)], formula)</code></pre><p>With that, the componentwise initialization of the whole network is possible.</p><p>We start by with <a href="../../API/#PowerDynamics.solve_powerflow"><code>solve_powerflow</code></a>, which extracts the powerflow models from each component, builds the (static) power flow network and solves the problem using a root-finding algorithm.</p><pre><code class="language-julia hljs">pfs = solve_powerflow(nw)</code></pre><p>Next, we get the voltages and the currents at the buses from the powerflow state. Those <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.interface_values"><code>interface_values</code></a> are the shared state between the power flow model and the full dynamic model.</p><pre><code class="language-julia hljs">interf = interface_values(pfs)</code></pre><p>Lastly, we initialize the components one by one around the state prescribed by the power flow solution (i.e. we initialize the components, such that their steady state reproduces the bus voltages and currents from the power flow solution). For that we use <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.initialize_componentwise%21"><code>initialize_componentwise!</code></a>.</p><pre><code class="language-julia hljs">initialize_componentwise!(nw; default_overrides=interf)</code></pre><p>Since this init flow is so typical, there is a power dynamics specific wrapper around it. We can just use <a href="../../API/#PowerDynamics.initialize_from_pf!"><code>initialize_from_pf!</code></a> to do everything from exporting the power flow model, finding the fixpoint and initializing all components based on the PF solution:</p><pre><code class="language-julia hljs">s0 = initialize_from_pf!(nw)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">NWState{Vector{Float64}} of Network (39 vertices, 46 edges)
+  ├─ VIndex(1, :busbar₊u_r)              =&gt; 1.0360171229045212
+  ├─ VIndex(1, :busbar₊u_i)              =&gt; -0.1537005168018225
+  ├─ VIndex(2, :busbar₊u_r)              =&gt; 1.0434526576051304
+  ├─ VIndex(2, :busbar₊u_i)              =&gt; -0.1051393668388583
+  ├─ VIndex(5, :busbar₊u_r)              =&gt; 0.9939763688778304
+  ├─ VIndex(5, :busbar₊u_i)              =&gt; -0.1505353076236503
+  ├─ VIndex(6, :busbar₊u_r)              =&gt; 0.9979886162106116
+  ├─ VIndex(6, :busbar₊u_i)              =&gt; -0.13936452172476418
+  ⋮
+  ├─ VIndex(39, :machine₊ψ″_q)           =&gt; -0.15059933653741467
+  ├─ VIndex(39, :machine₊ψ″_d)           =&gt; 1.021945015060986
+  ├─ VIndex(39, :machine₊E′_d)           =&gt; 0.10353704204613726
+  ├─ VIndex(39, :machine₊E′_q)           =&gt; 1.0295343873218636
+  ├─ VIndex(39, :machine₊ω)              =&gt; 1.0
+  ├─ VIndex(39, :machine₊δ)              =&gt; -0.0009449613162711435
+  ├─ VIndex(39, :busbar₊u_r)             =&gt; 1.0141861967677503
+  └─ VIndex(39, :busbar₊u_i)             =&gt; -0.17979515941396976<span class="sgr90">
+ p = NWParameter([345.0, 100.0, 376.991, 1.0, 345.0, 100.0, 376.991, 1.0, 345.0, 100.0  …  0.97561, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 0.0, 0.0])
+ t = nothing</span></code></pre><h2 id="Voltage-Bases-of-the-Lines"><a class="docs-heading-anchor" href="#Voltage-Bases-of-the-Lines">Voltage Bases of the Lines</a><a id="Voltage-Bases-of-the-Lines-1"></a><a class="docs-heading-anchor-permalink" href="#Voltage-Bases-of-the-Lines" title="Permalink"></a></h2><p>Initialization is also where the lines learn their voltage bases. In <a href="../ieee39_part1/#ieee39-part1">Part I</a> we set <code>busbar₊Vbase</code> on every bus from <code>bus.csv</code>, but we never touched the lines. A <code>LineEnd</code> does not carry a value of its own: it declares that its <code>Vbase</code> is inherited from the bus on that side of the line, and the inheritance is resolved here, when the line is initialized in the context of its neighbours.</p><p>The effect is easiest to see on a transformer, whose two ends sit at genuinely different voltage levels — branch 41 connects the 345 kV grid (bus 25) to a 16.5 kV generator bus (37). Lets check the voltage bases for both ends of that line:</p><pre><code class="language-julia hljs">s0.e(25=&gt;37, r&quot;Vbase$&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
+  Component filter: EIndex(25 =&gt; 37)
+  State filter:     r&quot;<span class="sgr91">Vbase$</span>&quot;
+  Types:<span class="sgr92"><span class="sgr1">  states ✓</span></span><span class="sgr1"><span class="sgr93">  parameters ✓</span><span class="sgr95">  inputs ✓</span><span class="sgr94">  outputs ✓</span><span class="sgr96">  observables ✓</span></span>
+<span class="sgr1">Matching Indices:</span>
+  ╭ EIndex(41, <span class="sgr93">:src₊</span><span class="sgr91">Vbase</span>)   345   :line
+  ╰ EIndex(41, <span class="sgr93">:dst₊</span><span class="sgr91">Vbase</span>)   16.5  </code></pre><p>To cross check, lets check the voltage base of the two buses themselves:</p><pre><code class="language-julia hljs">s0.v([25,37], :busbar₊Vbase)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
+  Component filter: VIndex([25, 37])
+  State filter:     :busbar₊Vbase
+  Types:<span class="sgr92"><span class="sgr1">  states ✓</span></span><span class="sgr1"><span class="sgr93">  parameters ✓</span><span class="sgr95">  inputs ✓</span><span class="sgr94">  outputs ✓</span><span class="sgr96">  observables ✓</span></span>
+<span class="sgr1">Matching Indices:</span>
+  ● VIndex(25, <span class="sgr93">:busbar₊Vbase</span>)   345   :bus25
+  ● VIndex(37, <span class="sgr93">:busbar₊Vbase</span>)   16.5  :bus37</code></pre><p>Only the SI observables depend on this — the dynamics are formulated in per unit throughout — but it means <code>u_kV</code>, <code>P_MW</code> and friends report the right numbers on both sides without anyone having to keep a table of line voltage levels in sync with the buses.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part1/">« IEEE39 Part I: Modeling</a><a class="docs-footer-nextpage" href="../ieee39_part3/">IEEE39 Part III: Simulation »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 14:22">Tuesday 15 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

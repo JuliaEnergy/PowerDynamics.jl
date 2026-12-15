@@ -212,13 +212,13 @@ pfs = solve_powerflow(nw)
 s0 = initialize_from_pf!(nw; pfs)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Powerflow models: 4 components are the same model, 8 are replaced as a whole, 4 buses injector by injector.
   4 of the buses replaced as a whole share some but not all injector names with their powerflow model: l12, l23, l31, l34
 <span class="sgr1">Initialize VIndex(1) </span>-&gt; 2.179917812980956e-14
-<span class="sgr1">Initialize VIndex(2) </span>-&gt; 1.598597147279369e-8
-<span class="sgr1">Initialize VIndex(3) </span>-&gt; 2.179917812980956e-14
-<span class="sgr1">Initialize VIndex(4) </span>-&gt; 6.257278585497974e-9
+<span class="sgr1">Initialize VIndex(2) </span>-&gt; 1.598597147279368e-8
+<span class="sgr1">Initialize VIndex(3) </span>-&gt; 1.222931035445426e-14
+<span class="sgr1">Initialize VIndex(4) </span>-&gt; 6.257278585497971e-9
 <span class="sgr1">Initialize VIndex(5) </span>-&gt; 2.099601861147412e-12
-<span class="sgr1">Initialize VIndex(6) </span>-&gt; 7.492618908025042e-9
-<span class="sgr1">Initialize VIndex(7) </span>-&gt; 2.31616267483304e-13
-<span class="sgr1">Initialize VIndex(8) </span>-&gt; 1.9715414660525584e-8
+<span class="sgr1">Initialize VIndex(6) </span>-&gt; 7.492618908025037e-9
+<span class="sgr1">Initialize VIndex(7) </span>-&gt; 5.903944082344114e-14
+<span class="sgr1">Initialize VIndex(8) </span>-&gt; 1.9715414660525574e-8
 <span class="sgr1">Initialize EIndex(1) </span>-&gt; 0.0
 <span class="sgr1">Initialize EIndex(2) </span>-&gt; 1.162622860831747e-13
 <span class="sgr1">Initialize EIndex(3) </span>-&gt; 0.0
@@ -227,27 +227,27 @@ s0 = initialize_from_pf!(nw; pfs)</code></pre><pre class="documenter-example-out
 <span class="sgr1">Initialize EIndex(6) </span>-&gt; 3.718262555788997e-15
 <span class="sgr1">Initialize EIndex(7) </span>-&gt; 1.3406713111104622e-13
 <span class="sgr1">Initialize EIndex(8) </span>-&gt; 0.0
-Initialized network with residual 2.2449575392459143e-8, within tol 1.0e-10 after Jacobian row scaling (4.630926655669013e-16).</code></pre><h2 id="Eigenvalue-Analysis"><a class="docs-heading-anchor" href="#Eigenvalue-Analysis">Eigenvalue Analysis</a><a id="Eigenvalue-Analysis-1"></a><a class="docs-heading-anchor-permalink" href="#Eigenvalue-Analysis" title="Permalink"></a></h2><p>The ND.jl function <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.jacobian_eigenvals"><code>jacobian_eigenvals</code></a> linearizes the system around an operation point, eliminates algebraic constraints via Schur complement, and returns the eigenvalues of the reduced state matrix. We divide by <span>$2\pi$</span> to convert from rad/s to Hz. We plot the eigenvalues in the complex plane to get the global pole map of the system.</p><pre><code class="language-julia hljs">eigenvalues = jacobian_eigenvals(s0) ./ (2 * pi)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">46-element Vector{ComplexF64}:
- -3.7426524047789155e6 - 49.9999999986585im
- -3.7426524047789155e6 + 49.9999999986585im
- -2.9980540797417555e6 - 50.00000000001105im
- -2.9980540797417555e6 + 50.00000000001105im
-   -2.99749790715357e6 - 50.000000000140744im
-   -2.99749790715357e6 + 50.000000000140744im
-    -205304.7344821417 - 50.00016871032713im
-    -205304.7344821417 + 50.00016871032713im
-    -45279.47355592097 - 49.99857780819357im
-    -45279.47355592097 + 49.99857780819357im
+Initialized network with residual 2.244957539133471e-8, within tol 1.0e-10 after Jacobian row scaling (5.3654541018507155e-16).</code></pre><h2 id="Eigenvalue-Analysis"><a class="docs-heading-anchor" href="#Eigenvalue-Analysis">Eigenvalue Analysis</a><a id="Eigenvalue-Analysis-1"></a><a class="docs-heading-anchor-permalink" href="#Eigenvalue-Analysis" title="Permalink"></a></h2><p>The ND.jl function <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.jacobian_eigenvals"><code>jacobian_eigenvals</code></a> linearizes the system around an operation point, eliminates algebraic constraints via Schur complement, and returns the eigenvalues of the reduced state matrix. We divide by <span>$2\pi$</span> to convert from rad/s to Hz. We plot the eigenvalues in the complex plane to get the global pole map of the system.</p><pre><code class="language-julia hljs">eigenvalues = jacobian_eigenvals(s0) ./ (2 * pi)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">46-element Vector{ComplexF64}:
+ -3.7426524047789127e6 - 49.99999999880672im
+ -3.7426524047789127e6 + 49.99999999880672im
+ -2.9980540797417513e6 - 49.999999999973994im
+ -2.9980540797417513e6 + 49.999999999973994im
+  -2.997497907153568e6 - 49.99999999969607im
+  -2.997497907153568e6 + 49.99999999969607im
+   -205304.73448214182 - 50.000168710299334im
+   -205304.73448214182 + 50.000168710299334im
+    -45279.47355592092 - 49.998577808168115im
+    -45279.47355592092 + 49.998577808168115im
                        ⋮
-   -1.6666666666661445 + 49.99999999999985im
-   -1.6535848233085835 - 1.26298277978412im
-   -1.6535848233085835 + 1.26298277978412im
-   -1.5076610387581766 + 0.0im
-   -0.2559252857366489 + 0.0im
- -0.007794285513612784 - 2.7486657688480824im
- -0.007794285513612784 + 2.7486657688480824im
- -3.369427100616535e-9 + 0.0im
-                  -0.0 + 0.0im</code></pre><details class="admonition is-details">
+   -1.6666666666655046 + 49.99999999999997im
+   -1.6535848233271169 - 1.262982779782137im
+   -1.6535848233271169 + 1.262982779782137im
+   -1.5076610387166989 + 0.0im
+  -0.25592529154605353 + 0.0im
+ -0.007794285406499638 - 2.748665769239819im
+ -0.007794285406499638 + 2.748665769239819im
+                  -0.0 + 0.0im
+ 2.6758833519953858e-9 + 0.0im</code></pre><details class="admonition is-details">
 <summary class="admonition-header">Plotting code: Pole Map</summary>
 <div class="admonition-body"><pre><code class="language-julia hljs">fig = let
     fig = Figure(size=(600,400))
@@ -288,7 +288,7 @@ end;</code></pre></div></details><img src="ac351409.png" alt="Example block outp
 )</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">NetworkDescriptorSystem</span> with
  ├─ 46 states  
  ├─  1 input:  VIndex(:sg1_bus, :busbar₊u_r)
- └─  1 output: VIndex(:sg1_bus, :busbar₊i_r)</code></pre><p>The return value is a <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.NetworkDescriptorSystem"><code>NetworkDescriptorSystem</code></a>, which is a relatively simple wrapper around the matrices of a linearized system. In addition to accessing the matrices via <code>sys.A</code>, <code>sys.B</code>, <code>sys.C</code> and <code>sys.D</code>, the system also acts like a transfer function which can be evaluated at a complex frequency:</p><pre><code class="language-julia hljs">sys(im * 2π*50)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">19.448992762892583 - 2.065340289234599im</code></pre><p>NetworkDynamics/PowerDynamics itself does not provide lots of functionality around LTIs. However you may just access the system matrices <code>sys.A</code> and so on to construct systems from specialized libraries such as <a href="https://github.com/JuliaControl/ControlSystems.jl">ControlSystems.jl</a> or <a href="https://github.com/andreasvarga/DescriptorSystems.jl">DescriptorSystems.jl</a>, or you can directly work with the matrices for your own custom analysis. Since we just want to generate a bode plot, we avoid additional dependencies in this example and sample and plot the transferfunction manually.</p><p>First, we need to obtain the admittance transfer functions for all 4 devices, then we can generate the bode plot.</p><pre><code class="language-julia hljs">Gs = map([:sg1_bus, :sg2_bus, :gfm_bus, :gfl_bus]) do COMP
+ └─  1 output: VIndex(:sg1_bus, :busbar₊i_r)</code></pre><p>The return value is a <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.NetworkDescriptorSystem"><code>NetworkDescriptorSystem</code></a>, which is a relatively simple wrapper around the matrices of a linearized system. In addition to accessing the matrices via <code>sys.A</code>, <code>sys.B</code>, <code>sys.C</code> and <code>sys.D</code>, the system also acts like a transfer function which can be evaluated at a complex frequency:</p><pre><code class="language-julia hljs">sys(im * 2π*50)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">19.44899276289252 - 2.065340289234515im</code></pre><p>NetworkDynamics/PowerDynamics itself does not provide lots of functionality around LTIs. However you may just access the system matrices <code>sys.A</code> and so on to construct systems from specialized libraries such as <a href="https://github.com/JuliaControl/ControlSystems.jl">ControlSystems.jl</a> or <a href="https://github.com/andreasvarga/DescriptorSystems.jl">DescriptorSystems.jl</a>, or you can directly work with the matrices for your own custom analysis. Since we just want to generate a bode plot, we avoid additional dependencies in this example and sample and plot the transferfunction manually.</p><p>First, we need to obtain the admittance transfer functions for all 4 devices, then we can generate the bode plot.</p><pre><code class="language-julia hljs">Gs = map([:sg1_bus, :sg2_bus, :gfm_bus, :gfl_bus]) do COMP
     vs = VIndex(COMP, :busbar₊u_r)
     cs = VIndex(COMP, :busbar₊i_r)
     G = NetworkDynamics.linearize_network(s0; in=vs, out=cs)
@@ -475,7 +475,7 @@ Clearing Short Circuit at Bus 1 at t=0.2s
     lines!(ax3, ts, sol(ts, idxs=VIndex(:bus4, :busbar₊u_mag)).u; label=&quot;Bus 4&quot;)
     axislegend(ax1; position=:rb)
     fig
-end</code></pre></div></details><img src="8d07ddb6.png" alt="Example block output" width="600" height="700"/><details class="admonition is-details is-success">
+end</code></pre></div></details><img src="69b5ce95.png" alt="Example block output" width="600" height="700"/><details class="admonition is-details is-success">
 <summary class="admonition-header">Reference: Short Circuit Response (click to reveal)</summary>
 <div class="admonition-body"><p><img src="../../assets/SimplusGTPlots/Voltage_Trajectory.png" alt="image"/></p></div></details><p>The initial state calculated by SimplusGT is slightly off, that&#39;s why we see some small oscillations in the MATLAB reference in the first 0.05 seconds. Besides that, we nicely replicate the results from SimplusGT, even for EMT transients.</p><h3 id="Identification-of-Critical-Eigenmodes"><a class="docs-heading-anchor" href="#Identification-of-Critical-Eigenmodes">Identification of Critical Eigenmodes</a><a id="Identification-of-Critical-Eigenmodes-1"></a><a class="docs-heading-anchor-permalink" href="#Identification-of-Critical-Eigenmodes" title="Permalink"></a></h3><p>In the time-domain simulation we see some relatively high oscillations of both inverter-based resources during the fault. Let&#39;s try to damp them! First, we need to identify the critical eigenmode here. For that we take the power spectrum of the magnitude of both affected buses and look for dominant frequencies.</p><p>We use basic NetworkDynamics functionality to sample <code>:busbar₊u_mag</code> for bus 3 and 4 in the first second. Then we perform a basic FFT on those to obtain the power spectrum:</p><pre><code class="language-julia hljs">using FFTA
 using Statistics
@@ -504,7 +504,7 @@ freqs_hz = (0:N÷2-1) .* (fs/N)</code></pre><p>The power spectrum is plotted tog
     scatter!(ax1, real.(eigenvalues), imag.(eigenvalues), marker=:xcross, label=&quot;Eigenvalues&quot;)
     axislegend(ax1; position=:rb)
     fig
-end</code></pre></div></details><img src="80e66b49.png" alt="Example block output" width="600" height="400"/><p>The spectrum shows that the main oscillations occur at very low frequencies. However, we are interested in the bump around 31 Hz, which corresponds to the oscillations between 0.1 and 0.2 seconds in the time-domain plot.</p><p>Let&#39;s find out which mode index corresponds to that 31 Hz mode:</p><pre><code class="language-julia hljs">critical_mode_i = findmin(ev -&gt; abs(imag(ev)-31), eigenvalues)[2]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">34</code></pre><p>With the critical mode identified, we can look at the participation factors to see which states are most involved in that mode. For that we use <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.show_participation_factors"><code>show_participation_factors</code></a> from NetworkDynamics:</p><pre><code class="language-julia hljs">show_participation_factors(s0, modes=critical_mode_i, threshold=0.1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Participation Factors:
+end</code></pre></div></details><img src="e6a4471b.png" alt="Example block output" width="600" height="400"/><p>The spectrum shows that the main oscillations occur at very low frequencies. However, we are interested in the bump around 31 Hz, which corresponds to the oscillations between 0.1 and 0.2 seconds in the time-domain plot.</p><p>Let&#39;s find out which mode index corresponds to that 31 Hz mode:</p><pre><code class="language-julia hljs">critical_mode_i = findmin(ev -&gt; abs(imag(ev)-31), eigenvalues)[2]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">34</code></pre><p>With the critical mode identified, we can look at the participation factors to see which states are most involved in that mode. For that we use <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.show_participation_factors"><code>show_participation_factors</code></a> from NetworkDynamics:</p><pre><code class="language-julia hljs">show_participation_factors(s0, modes=critical_mode_i, threshold=0.1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Participation Factors:
   Mode  Real (Hz)  Imag (Hz)  Factor  State
   ─────────────────────────────────────────────────────────────────
   34    -2.674      31.04     0.185   VIndex(5, :droop₊vsrc₊vc₊γ_q)
@@ -555,13 +555,13 @@ end</code></pre></div></details><img src="80e66b49.png" alt="Example block outpu
 s0_tuned = initialize_from_pf(nw; pfs, default_overrides)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Powerflow models: 4 components are the same model, 8 are replaced as a whole, 4 buses injector by injector.
   4 of the buses replaced as a whole share some but not all injector names with their powerflow model: l12, l23, l31, l34
 <span class="sgr1">Initialize VIndex(1) </span>-&gt; 2.179917812980956e-14
-<span class="sgr1">Initialize VIndex(2) </span>-&gt; 1.598597147279369e-8
-<span class="sgr1">Initialize VIndex(3) </span>-&gt; 2.179917812980956e-14
-<span class="sgr1">Initialize VIndex(4) </span>-&gt; 6.257278585497974e-9
-<span class="sgr1">Initialize VIndex(5) </span>-&gt; 2.099601861147412e-12
-<span class="sgr1">Initialize VIndex(6) </span>-&gt; 7.492618908025042e-9
-<span class="sgr1">Initialize VIndex(7) </span>-&gt; 2.31616267483304e-13
-<span class="sgr1">Initialize VIndex(8) </span>-&gt; 1.9715414660525584e-8
+<span class="sgr1">Initialize VIndex(2) </span>-&gt; 1.598597147279368e-8
+<span class="sgr1">Initialize VIndex(3) </span>-&gt; 1.222931035445426e-14
+<span class="sgr1">Initialize VIndex(4) </span>-&gt; 6.257278585497971e-9
+<span class="sgr1">Initialize VIndex(5) </span>-&gt; 2.1010724950597622e-12
+<span class="sgr1">Initialize VIndex(6) </span>-&gt; 7.492618908025037e-9
+<span class="sgr1">Initialize VIndex(7) </span>-&gt; 5.903944082344114e-14
+<span class="sgr1">Initialize VIndex(8) </span>-&gt; 1.9715414660525574e-8
 <span class="sgr1">Initialize EIndex(1) </span>-&gt; 0.0
 <span class="sgr1">Initialize EIndex(2) </span>-&gt; 1.162622860831747e-13
 <span class="sgr1">Initialize EIndex(3) </span>-&gt; 0.0
@@ -570,7 +570,7 @@ s0_tuned = initialize_from_pf(nw; pfs, default_overrides)</code></pre><pre class
 <span class="sgr1">Initialize EIndex(6) </span>-&gt; 3.718262555788997e-15
 <span class="sgr1">Initialize EIndex(7) </span>-&gt; 1.3406713111104622e-13
 <span class="sgr1">Initialize EIndex(8) </span>-&gt; 0.0
-Initialized network with residual 2.2449575392459143e-8, within tol 1.0e-10 after Jacobian row scaling (4.630926655663995e-16).</code></pre><p>We can plot the new eigenvalues together with the old ones to see the effect of our tuning:</p><details class="admonition is-details">
+Initialized network with residual 2.24495753914723e-8, within tol 1.0e-10 after Jacobian row scaling (5.365454101901995e-16).</code></pre><p>We can plot the new eigenvalues together with the old ones to see the effect of our tuning:</p><details class="admonition is-details">
 <summary class="admonition-header">Plotting code: Pole Map (Tuned)</summary>
 <div class="admonition-body"><pre><code class="language-julia hljs">fig = let
     fig = Figure(size=(600,400))
@@ -612,4 +612,4 @@ Clearing Short Circuit at Bus 1 at t=0.2s
     end
     axislegend(ax2; position=:rb)
     fig
-end</code></pre></div></details><img src="aeca3195.png" alt="Example block output" width="600" height="450"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part4/">« IEEE39 Part IV: Parameter Tuning</a><a class="docs-footer-nextpage" href="../emt_toymodel/">EMT Toymodel »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 14 December 2026 16:33">Monday 14 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end</code></pre></div></details><img src="0a758233.png" alt="Example block output" width="600" height="450"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part4/">« IEEE39 Part IV: Parameter Tuning</a><a class="docs-footer-nextpage" href="../emt_toymodel/">EMT Toymodel »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 14:22">Tuesday 15 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
