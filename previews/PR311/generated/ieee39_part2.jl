@@ -8,20 +8,10 @@
 # - **Part III: Dynamic Simulation** - Run time-domain simulations and analyze system behavior
 # - **Part IV: Advanced Modeling & Parameter Optimization** - Create custom components and optimize system parameters
 #
-# The goal of this tutorial is to get an understanding of the initialization process in PowerDynamics.jl.
-#
-# For comprehensive documentation on initialization, see:
-# - NetworkDynamics.jl initialization docs
-# - PowerDynamics.jl initialization docs
-#
-# > **Quick Start**
-# >
-# > If you're looking for the practical initialization approach without diving into implementation details,
-# > jump directly to the Initialize all Components section at the end.
-#
-# This tutorial goes deep into the initialization internals for educational purposes. In practice,
-# you'll typically use the high-level functions shown at the end rather than the detailed step-by-step
-# process demonstrated here.
+# Before we can simulate the network, we need a steady state to start from. Finding it happens in
+# two steps: first a power flow finds the voltages and currents at every bus, then every
+# component is initialized on its own around that operating point. The concepts behind it are
+# explained in Powergrid Initialization.
 #
 # As a prerequisite, we load part I of the tutorial, which contains the network model:
 
@@ -30,307 +20,173 @@ EXAMPLEDIR = joinpath(pkgdir(PowerDynamics), "docs", "examples")
 include(joinpath(EXAMPLEDIR, "ieee39_part1.jl"))
 nw # nw object now available
 
-# The initialization process in PowerDynamics.jl is a two-step process: first we
-# solve the power flow, then we use the power flow results to initialize the
-# individual network components.
+# ## Power Flow Models
 #
-# There are shortcut functions to do this (as shown later),
-# but we will go through the steps in detail for educational purposes.
+# The power flow runs on a static version of the network. For each bus we declare how it behaves
+# in the power flow, using the classical bus types:
+# - `pfPQ`: the bus injects a fixed active and reactive power,
+# - `pfPV`: the bus injects a fixed active power and holds its voltage magnitude,
+# - `pfSlack`: the bus holds voltage magnitude and angle and covers whatever power is
+#   missing.
 #
-# ## Power Flow
-# To solve the power flow, we first need to get the power flow model.
-# We can use the function `powerflow_model`.
+# A simple rule gives every bus its type: a bus with a generator holds its voltage, so it is a PV
+# bus with the net power injection of the bus, generation minus load. One of the generator buses
+# is the slack. All other buses are PQ buses. The numbers come from `bus.csv`:
+
+for row in eachrow(bus_df)
+    pf_model = if row.bus_type == "Slack"
+        pfSlack(V=row.V, δ=0)
+    elseif row.has_gen
+        pfPV(P=row.P, V=row.V)
+    else
+        pfPQ(P=row.P, Q=row.Q)
+    end
+    set_pfmodel!(nw[VIndex(row.bus)], pf_model)
+end
+
+# `powerflow_model` derives the static network from the dynamic one, using these power
+# flow models. Lines need no special treatment: a pi-line is a valid power flow model as it is,
+# so it goes into the power flow network unchanged.
 
 pfnw = powerflow_model(nw)
 
-# The power flow model is a `Network` object like the original network.
-# It is built from the original network, by calling `powerflow_model` on the
-# individual components. For example, we have this rather complex dynamic model at bus 30:
+# Bus 30 carries a machine with exciter and governor:
 
 nw[VIndex(30)]
 
-# From the printout, we can see that a power flow model `:pvbus` is attached to the generator model.
+# In the power flow network it is a small static model which holds active power and voltage
+# magnitude:
+
+pfnw[VIndex(30)]
+
+# The power flow is a nonlinear problem and needs a point to start from. Every parameter takes
+# its default and every state its guess, which for the bus voltages is a flat start:
+
+pfs0 = NWState(pfnw; guess=:states)
+
+# `solve_powerflow` solves the static network, `show_powerflow` lists the result
+# bus by bus:
+
+pfs = solve_powerflow(nw; pfnw, pfs0)
+show_powerflow(pfs)
+
+# ## Initialization of the Dynamic Components
 #
-# We can extract the attached PV power flow model by calling `powerflow_model`
-
-powerflow_model(nw[VIndex(30)])
-
-# The function `powerflow_model` checks if there is a power flow model attached (it checks the `:pfmodel` metadata).
-#
-# Per component, the `powerflow_model` function will do the following:
-# 1. If the model has the `:pfmodel` metadata set (see Metadata), it will return the `VertexModel` stored in the metadata. In Part I we set the `:pfmodel` metadata using the `pf` keyword to the [`compile_bus`].
-# 2. If the model **does not have** the `:pfmodel` metadata set, PowerDynamics will check if the model itself is a valid power flow model. If so, it'll just use the dynamic model as the power flow model.
-#
-# **What is a valid power flow model?**:
-# A valid power flow model is a model that has no internal dynamics,
-# i.e. it either has `dim(model) == 0` OR it has a zero mass matrix (i.e. only constraints).
-#
-# For example, the PiLine models are completely static:
-
-nw[EIndex(1)]
-
-# This model has no internal states and no `:pfmodel` metadata.
-
-@assert ispfmodel(nw[EIndex(1)]) # is pf model itself
-powerflow_model(nw[EIndex(1)]) === nw[EIndex(1)]
-
-# As a result, when we call `powerflow_model(nw)`, we get a **completely static** network, i.e. only constraints, no dynamics.
-
-all(iszero, pfnw.mass_matrix)
-
-# The fully static network has the form
-# ```math
-# \dot{x} = 0 = f_{\mathrm{nw}}(x, p, t)
-# ```
-# Where `x` are the network states (mainly voltages $u_r$ and $u_i$ at the buses) and `p` are all the parameters such as $P$, $V$ and $Q$ values for bus models and line parameters for branch models.
-#
-# To solve this root-finding problem, we first need to find an initial guess.
-# The initial guess is prefilled with all the default values from the components.
-# In our case, all parameters and states have default values attached, so the
-# initial state is fully determined.
-
-pfs0 = NWState(pfnw)
-
-# With the default state, we can call `find_fixpoint`, which keeps $p$ constant and tries to find an $x$ such that
-# the root-finding problem stated above is fulfilled:
-
-pfs = find_fixpoint(pfnw, pfs0)
-
-# As a result, we get a `NWState` object which contains the **full state** for the power flow model.
-#
-# Since power flow model and dynamic model share the same topology and the same *network interface* (i.e. nodes create voltages, edges create currents), we can extract the interface values from the power flow model state and apply them to the dynamic model:
-
-interf = interface_values(pfs)
-
-# The interface values give us the **inputs** and **outputs** for every component in the network, i.e. for all buses we get values for
-# - `busbar₊i_r` and `busbar₊i_i`: current input
-# - `busbar₊u_r` and `busbar₊u_i`: voltage output
-#
-# For all branches we get:
-# - `src₊u_r` and `src₊u_i`: source side voltage input
-# - `dst₊u_r` and `dst₊u_i`: destination side voltage input
-# - `src₊i_r` and `src₊i_i`: source side current output
-# - `dst₊i_r` and `dst₊i_i`: destination side current output
-#
-# With those interface values fixed, we can go over to the second step of the initialization process: the initialization of the dynamic component.
-#
-# ## Initialization of Dynamic Components
-#
-# Initialization of a bus model means, we want to find a **steady state** of the dynamics given the interface values from the power flow model.
-#
-# Therefore, the equations for the bus models (recall from Modeling Concepts) become
+# Now every component is initialized on its own. For a bus this means finding a **steady state**
+# of its dynamics that fits the voltage and current the power flow found at its terminal. With
+# the equations of a bus model (recall from Modeling Concepts)
 # ```math
 # \begin{aligned}
-# M_{\mathrm v}\,\frac{\mathrm{d}}{\mathrm{d}t}x_{\mathrm v} = \color{red}{0} &= f^{\mathrm v}\left(x^{\mathrm v}, \color{red}{\sum_k\begin{bmatrix}i^k_r\\ i^k_i\end{bmatrix}}, p_{\mathrm v}, t\right)\\
-# \color{red}{\begin{bmatrix}u_r\\ u_i\end{bmatrix}} &= g^{\mathrm v}(x^\mathrm{v},p_{\mathrm v}, t)
+# M_{\mathrm v}\,\frac{\mathrm{d}}{\mathrm{d}t}x_{\mathrm v} = \textcolor{red}{0} &= f^{\mathrm v}\left(x^{\mathrm v}, \textcolor{red}{\sum_k\begin{bmatrix}i^k_r\\ i^k_i\end{bmatrix}}, p_{\mathrm v}, t\right)\\
+# \textcolor{red}{\begin{bmatrix}u_r\\ u_i\end{bmatrix}} &= g^{\mathrm v}(x^\mathrm{v},p_{\mathrm v}, t)
 # \end{aligned}
 # ```
-# where red symbols are fixed by either the power flow solution or our steady state condition (i.e. $\dot{x}=0$).
-# This leaves us with a system of $N=\mathrm{dim}(x) + \mathrm{dim}(u)$ equations -- we can solve for $N$ unknowns.
+# the red symbols are fixed, either by the power flow or by the steady state condition
+# $\dot{x}=0$. This leaves $\mathrm{dim}(x) + \mathrm{dim}(u)$ equations, so we can solve for as
+# many unknowns.
 #
-# > **Edge Initialization Equations**
+# The unknowns can be states or parameters. A symbol with a `default` is fixed, a symbol with
+# only a `guess` is free. For bus 30, all states and two parameters are free:
+
+dump_initial_state(nw[VIndex(30)]; obs=false)
+
+# The two free parameters are the reference voltage of the exciter and the power setpoint of the
+# governor. They are not given by hand but computed back from the operating point.
+#
+# > **Pinning more than the interface**
 # >
-# > ```math
-# > \begin{aligned}
-# > M_{\mathrm e}\,\frac{\mathrm{d}}{\mathrm{d}t}x_{\mathrm e} = \color{red}{0} &= f_{\mathrm e}\left(x_{\mathrm e}, \color{red}{\begin{bmatrix} u_r^\mathrm{src}\\u_i^\mathrm{src}\end{bmatrix}}, \color{red}{\begin{bmatrix} u_r^\mathrm{dst}\\u_i^\mathrm{dst}\end{bmatrix}},p_\mathrm{e}, t\right)\\
-# > \color{red}{\begin{bmatrix}i_r^\mathrm{src}\\i_i^\mathrm{src}\end{bmatrix}} &= g^\mathrm{src}_{\mathrm e}\left(x_{\mathrm e},\color{red}{ \begin{bmatrix} u_r^\mathrm{src}\\u_i^\mathrm{src}\end{bmatrix}}, \color{red}{\begin{bmatrix} u_r^\mathrm{dst}\\u_i^\mathrm{dst}\end{bmatrix}}, p_\mathrm{e}, t\right)\\
-# > \color{red}{\begin{bmatrix}i_r^\mathrm{dst}\\i_i^\mathrm{dst}\end{bmatrix}} &= g^\mathrm{dst}_{\mathrm e}\left(x_{\mathrm e}, \color{red}{\begin{bmatrix} u_r^\mathrm{src}\\u_i^\mathrm{src}\end{bmatrix}}, \color{red}{\begin{bmatrix} u_r^\mathrm{dst}\\u_i^\mathrm{dst}\end{bmatrix}}, p_\mathrm{e}, t\right)\\
-# > \end{aligned}
-# > ```
+# > In practice it is common to know more about a component than its terminal values. An
+# > initialization formula computes an internal value from the interface values, for example
+# > the voltage setpoint of a load from the bus voltage. This fixes a symbol that would
+# > otherwise be free. Advanced Component Initialization shows how.
 #
-# Notably, the unknowns can come from either the set of states or the set of parameters.
-# We divide the set of symbols into two sets:
-# - **fixed** symbols have a `default` metadata set. They are considered fixed in the solution of the nonlinear system.
-# - **free** symbols only have a `guess` metadata set. They are considered free in the solution of the nonlinear system.
-#
-# Let's take a look at the bus model at bus 30:
+# `initialize_from_pf` hands the power flow solution to the dynamic network and
+# initializes all components:
 
-gen = nw[VIndex(30)]
+s0_naive = initialize_from_pf(nw; pfs, verbose=false)
 
-# We have a system with 14 states and 43 parameters. Of those, most are fixed, i.e. have a `default` metadata set.
-# In the VertexModel printout, defaults are shown with `=` while guesses are shown with `≈`.
-# We can use `dump_initial_state` to get an overview of the free and set states:
+# The initialization converges, but look at bus 39. It carries a generator and a load, and the
+# load does not draw its nominal power `ZIPLoad₊Pset`:
 
-dump_initial_state(gen; obs=false)
+s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
 
-# Right now, 2 parameters, 2 inputs, 2 outputs and 14 states are still free.
-#
-# Among them is the bus interface itself: the currents `busbar₊i_r`/`busbar₊i_i` flowing in and
-# the voltage `busbar₊u_r`/`busbar₊u_i` the bus puts out. Those are precisely the values the power
-# flow solution gives us, so we pin them down with `default_overrides` and let
-# `initialize_component` solve for the rest:
-
-interf_v30 = Dict( # manually define interface values for demonstration
-    :busbar₊u_r => 1.04573,
-    :busbar₊u_i => -0.0609188,
-    :busbar₊i_i => 1.53174,
-    :busbar₊i_r => -2.30145,
-)
-initialize_component(gen; default_overrides=interf_v30)
-
-# > **Mutating vs non-mutating Initialization**
-# >
-# > The non mutating `initialize_component` returns a dictionary
-# > containing a full initialized component state. That can be useful for certain purposes, often it is easier to work with the *mutating* version of initialization function, which stores the initialized state in the component.
-# > Components built by PowerDynamics keep it as a snapshot next to the defaults: the model stays as it was set up, and a later
-# > initialization starts from the model again, not from this result.
-#
-# Let's call the mutating `initialize_component!` function to store the initialized state in the component and inspect it using `dump_initial_state`:
-
-initialize_component!(gen; default_overrides=interf_v30)
-dump_initial_state(gen; obs=false)
-
-# In the state dump we see how the initialization successfully set all the previously unknown values, including the control parameters `avr₊vref` and `gov₊p_ref`. We have our first initialized component!
-#
-# However, in practice it's not always so easy.
-#
-# ## Handling Structurally Underconstrained Components
-# Recalling from Part 1, we have an uncontrolled machine
-# together with a load on bus 39.
+# The power flow only fixes the voltage and the current at the terminal of the bus. How that
+# current splits between machine and load is not fixed by anything:
 #
 # ```asciiart
-#             ╔════════════════════════════════╗
-#             ║ Unctr. Ma. Load Bus (compiled) ║
-#             ║  ┌────────────────────────┐    ║
-#   Network   ║  │MTKBus      ┌─────────┐ │    ║
-#  interface  ║  │          ┌─┤ Machine │ │    ║
-#   current ────→│ ┌──────┐ │ └─────────┘ │    ║
-#             ║  │ │BusBar├─o             │    ║
-#   voltage ←────│ └──────┘ │ ┌──────┐    │    ║
-#             ║  │          └─┤ Load │    │    ║
-#             ║  │            └──────┘    │    ║
-#             ║  └────────────────────────┘    ║
-#             ╚════════════════════════════════╝
+#               bus
+#                ┃              ?    ┌─────────┐
+#                ┠───────────────────┤ Machine │
+#       u, i     ┃                   └─────────┘
+# ╶──────●───────┨
+#  to the lines  ┃              ?    ┌─────────┐
+#                ┠───────────────────┤  Load   │
+#                ┃                   └─────────┘
 # ```
 #
-# This component cannot be initialized the same way. Let's fix its interface values first --
-# this time by writing them into the model as real defaults, so they stay put for the rest of
-# this section -- and then look at what is left free:
+# The torque setpoint of the machine and the voltage setpoint `ZIPLoad₊Vset` of the load trade
+# off against each other without changing anything at the terminal of the bus. The solver picks
+# one of infinitely many solutions, here one where the load sits at an absurd voltage setpoint.
+# The same holds for the slack bus 31, which carries a controlled machine and a load.
+#
+# ## One Power Flow Model per Injector
+#
+# Instead of a power flow model for the whole bus, we give each injector its own. The load draws
+# its nominal power, and the generator covers the rest of the net injection of the bus. The power
+# flow then solves for the voltage and current at the terminal of every injector, so the
+# initialization knows how the power splits:
+#
+# ```asciiart
+#               bus
+#                ┃             u, i  ┌─────────┐
+#                ┠──────────────●────┤ Machine │
+#       u, i     ┃                   └─────────┘
+# ╶──────●───────┨
+#  to the lines  ┃             u, i  ┌─────────┐
+#                ┠──────────────●────┤  Load   │
+#                ┃                   └─────────┘
+# ```
+#
+# We go over all buses again with the rule from above and one new case in front: a bus with
+# generator and load gets one power flow model per injector, given as a vector of pairs from the
+# name of the injector to its model.
 
-interf_v39 = Dict(
-  :busbar₊u_r => 1.01419,
-  :busbar₊u_i => -0.179795,
-  :busbar₊i_i => -1.72223,
-  :busbar₊i_r => 0.720135,
-)
-for (sym, val) in interf_v39
-    set_default!(nw[VIndex(39)], sym, val)
+for row in eachrow(bus_df)
+    pf_model = if row.has_gen && row.has_load
+        load = only(eachrow(load_df[load_df.bus .== row.bus, :]))
+        gen_name = (row.has_avr || row.has_gov) ? :ctrld_gen : :machine
+        gen_pf = row.bus_type == "Slack" ? pfSlack(V=row.V, δ=0) : pfPV(P=row.P - load.Pset, V=row.V)
+        [gen_name => gen_pf, :ZIPLoad => pfPQ(P=load.Pset, Q=load.Qset)]
+    elseif row.bus_type == "Slack"
+        pfSlack(V=row.V, δ=0)
+    elseif row.has_gen
+        pfPV(P=row.P, V=row.V)
+    else
+        pfPQ(P=row.P, Q=row.Q)
+    end
+    set_pfmodel!(nw[VIndex(row.bus)], pf_model)
 end
-println("free u: ", free_u(nw[VIndex(39)]))
-println("free p: ", free_p(nw[VIndex(39)]))
 
-# With the interface pinned down, 6 states and 3 parameters are still free, against 8 state
-# equations and 2 output equations:
+# In the power flow network, the machine of bus 39 is now a PV unit and the load a PQ unit, while
+# the bus around them stays the same:
 
-# The count looks healthy, but the solution is not unique.
-# Even though we have enough set parameters to initialize machine and load on its own, we cannot do it simultaneously.
-# Intuitively speaking, it's just not clear for the solver which of the two components provides how much power:
-# `machine₊τ_m_set` and `ZIPLoad₊Vset` trade off against each other without changing anything the bus interface can see.
+powerflow_model(nw)[VIndex(39)]
+
+# ## Initialization of the Full Network
 #
-# To solve this, we have essentially 3 methods:
-#
-# ### Method 1: Manual setting of defaults
-# The simplest solution is to manually set more defaults. For example, we know that we want to initialize the ZIP load around the initialization point, i.e. $V_\mathrm{set}$ should be the same as the bus voltage magnitude.
+# So far we went through the steps one by one. `initialize_from_pf!` does all of them in
+# one call: it builds the power flow model, solves it and initializes every component. We use the
+# mutating version, which stores the result in the components; Part III starts its simulation
+# from there. With `subverbose` we follow the initialization of bus 39 in detail:
 
-vm_manual = copy(nw[VIndex(39)])
-u_r = get_initial_state(vm_manual, :busbar₊u_r)
-u_i = get_initial_state(vm_manual, :busbar₊u_i)
-set_default!(vm_manual, :ZIPLoad₊Vset, sqrt(u_r^2 + u_i^2))
-initialize_component!(vm_manual)
+s0 = initialize_from_pf!(nw; verbose=false, subverbose=[VIndex(39)])
 
-# The initialization succeeded now!
-#
-# > **No more default_overrides**
-# >
-# > Note how we can skip the `default_overrides` keyword argument here: the interface values
-# > are already `default`s on the model, because we wrote them there with `set_default!` above.
-#
-# ### Method 2: Adding an `init_formula`
-# The problem with the previous method is that it is quite manual.
-# In reality, we would never go through this very manual initialization process.
-# The fact that the model is structurally underconstrained is a property of the model and should therefore be handled by the model. To do so, NetworkDynamics.jl provides the `InitFormula` mechanism.
-#
-# An `InitFormula` is a symbolic formula that is evaluated during the initialization process. It is attached to the VertexModel so it can be
-# evaluated automatically during the initialization process.
-# The "formula" we want to apply is simply the equation
-# ```math
-# V_\mathrm{set} = \sqrt{u_r^2 + u_i^2}
-# ```
+# The power flow hands over more than the voltage and current at the terminal of the bus: it
+# also gives the terminal currents of machine and load. Those are observables of the bus model,
+# so they do not fix a symbol directly. Instead, they enter the initialization as additional
+# equations, which pin down how the power splits. Now the load draws its nominal power:
 
-vm_formula = copy(nw[VIndex(39)])
-formula = @initformula :ZIPLoad₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
-set_initformula!(vm_formula, formula)
-
-# The printout shows 1 additional initialization equation was attached to the model.
-#
-# The initialization works now:
-
-initialize_component!(vm_formula)
-
-# The init formula is applied early in the initialization process, essentially writing a new `default` for `ZIPLoad₊Vset` based on the other defaults.
-#
-# The formula fixes `ZIPLoad₊Vset` up front, leaving 8 free variables for the 10 equations.
-#
-# ### Method 3: Using an `InitConstraint`
-# Sometimes, your additional initialization needs are more complicated.
-# Similar to defining a *formula*, which is evaluated *before* the actual initialization, NetworkDynamics provides a mechanism for injecting additional
-# constraints into the initialization process.
-#
-# In contrast to the formula, the constraint does not need to be explicitly solvable, as it defines a residual equation
-# ```math
-# 0 = c(x) = V_\mathrm{set} - \sqrt{u_r^2 + u_i^2}
-# ```
-
-vm_constraint = copy(nw[VIndex(39)])
-constraint = @initconstraint begin
-  :ZIPLoad₊Vset - sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
-end
-set_initconstraint!(vm_constraint, constraint)
-
-# With this added constraint, the initialization process is well posed again, since we now have 11 equations for the 9 free variables.
-
-initialize_component!(vm_constraint)
-
-# For this particular case, method (2) is the way to go. However there are cases where the constraint is more complex and cannot be expressed as a formula.
-#
-# See NetworkDynamics docs on Advanced Component Initialization: Formulas and Constraints and the PowerDynamics specific extension
-# Advanced Component Initialization for more information on method 2 and 3.
-#
-# ## Automatic Initialization of Full Network
-#
-# Let's return from our excursion into individual component initialization and focus on the whole network again.
-# As we've just seen, we have structurally underconstrained components in the network.
-# Let's define the init formulas for the two buses which have loads and machines:
-
-formula = @initformula :ZIPLoad₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
-set_initformula!(nw[VIndex(31)], formula)
-set_initformula!(nw[VIndex(39)], formula)
-
-# With that, the componentwise initialization of the whole network is possible.
-#
-# We start by with `solve_powerflow`, which extracts the powerflow models from each component,
-# builds the (static) power flow network and solves the problem using a root-finding algorithm.
-
-pfs = solve_powerflow(nw)
-
-# Next, we get the voltages and the currents at the buses from the powerflow
-# state. Those `interface_values` are the shared state between the power flow
-# model and the full dynamic model.
-
-interf = interface_values(pfs)
-
-# Lastly, we initialize the components one by one around the state prescribed by
-# the power flow solution (i.e. we initialize the components, such that their
-# steady state reproduces the bus voltages and currents from the power flow
-# solution). For that we use `initialize_componentwise!`.
-
-initialize_componentwise!(nw; default_overrides=interf)
-
-# Since this init flow is so typical, there is a power dynamics specific wrapper around it.
-# We can just use `initialize_from_pf!` to do everything from
-# exporting the power flow model, finding the fixpoint and initializing all components based on the PF solution:
-
-s0 = initialize_from_pf!(nw)
+s0.v(39, r"^(ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
 
 # ## Voltage Bases of the Lines
 #

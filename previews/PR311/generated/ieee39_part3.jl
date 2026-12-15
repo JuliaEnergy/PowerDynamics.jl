@@ -35,26 +35,12 @@ using OrdinaryDiffEqRosenbrock
 using OrdinaryDiffEqNonlinearSolve
 using CairoMakie
 
-# Load the network model from Part I
+# Load the network model from Part I, initialized in Part II
 EXAMPLEDIR = joinpath(pkgdir(PowerDynamics), "docs", "examples")
-include(joinpath(EXAMPLEDIR, "ieee39_part1.jl"))
+include(joinpath(EXAMPLEDIR, "ieee39_part2.jl"))
 
-# ## Network Initialization
-#
-# Before we can run dynamic simulations, we need to initialize the network as described in Part II.
-# This involves solving the power flow and initializing all dynamic components.
-#
-# For buses with both generators and loads (buses 31 and 39), we need to add initialization
-# formulas to resolve structural underconstraints by setting the load voltage setpoint
-# equal to the bus voltage magnitude.
-
-# Add initialization formulas as described in Part II
-formula = @initformula :ZIPLoad₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
-set_initformula!(nw[VIndex(31)], formula)
-set_initformula!(nw[VIndex(39)], formula)
-
-# Initialize the complete network from power flow solution
-s0 = initialize_from_pf!(nw; verbose=false)
+# Part II initialized the network with the mutating `initialize_from_pf!`, so its
+# components already hold the steady state we start the simulation from.
 
 # ## Short Circuit Disturbance Definition
 #

@@ -21,8 +21,6 @@
 # - Controlled Machine + Load: buses with controlled machines and loads
 # - Uncontrolled Machine + Load: buses with uncontrolled machines and loads
 #
-# For the power flow solution, we have a slack bus, PV buses and PQ buses.
-#
 # For the dynamic simulation, we will use the following models:
 # - ZIP Load for loads,
 # - 6th Order Sauer-Pai Machine and
@@ -360,8 +358,7 @@ end
 # `has_avr`, `has_gov` and `has_load` ask for:
 # 1. Build the device models with their parameters from the CSV files
 # 2. Combine them in an `MTKBus`
-# 3. Compile the bus with `compile_bus`, passing the vertex index, the power flow model
-#    (PQ, PV or Slack) and the voltage base
+# 3. Compile the bus with `compile_bus`, passing the vertex index and the voltage base
 #
 # The voltage base is the one per-unit base that is genuinely per bus (this system mixes 16.5,
 # 138, 230 and 345 kV). It only affects the SI observables (`u_kV`, `P_MW`, …) and is handed
@@ -405,16 +402,8 @@ for row in eachrow(bus_df)
         push!(injectors, load)
     end
 
-    pf_model = if row.bus_type == "PQ"
-        pfPQ(P=row.P, Q=row.Q)  ## Load bus: fixed P and Q
-    elseif row.bus_type == "PV"
-        pfPV(P=row.P, V=row.V)  ## Generator bus: fixed P and V
-    elseif row.bus_type == "Slack"
-        pfSlack(V=row.V, δ=0)   ## Slack bus: fixed V and angle
-    end
-
     bus = compile_bus(MTKBus(injectors...);
-        vidx=i, name=Symbol("bus$i"), pf=pf_model, Vbase=row.base_kv)
+        vidx=i, name=Symbol("bus$i"), Vbase=row.base_kv)
     push!(busses, bus)
 end
 
