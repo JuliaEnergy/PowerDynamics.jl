@@ -122,22 +122,17 @@ governor. They are not given by hand but computed back from the operating point.
 initializes all components:
 =#
 s0_naive = initialize_from_pf(nw; pfs, verbose=false)
-let (path, io) = mktemp() #hide #md
-    redirect_stdio(stdout=io, stderr=io) do #hide #md
-        Base.CoreLogging.with_logger(Base.CoreLogging.SimpleLogger(io)) do #hide #md
-            initialize_from_pf(nw; pfs, verbose=false) #hide #md
-        end #hide #md
-    end #hide #md
-    close(io) #hide #md
-    ## ND counts the equations of buses 31 and 39 as 10 for 9 unknowns, but two of them are #hide #md
-    ## trivial, so it does not see that the split is undetermined. Once it warns, the text #hide #md
-    ## below has to show that warning. #hide #md
-    isempty(read(path, String)) || error("init of buses 31/39 is no longer silent, update the text") #hide #md
-end #hide #md
 nothing #hide #md
+## the text below relies on the warnings for buses 31 and 39 #src
+naive_init_log = mktemp() do _, io #src
+    redirect_stdout(() -> initialize_from_pf(nw; pfs, verbose=false), io) #src
+    read(seekstart(io), String) #src
+end #src
+count("underconstrained", naive_init_log) == 2 || error("naive init should warn for buses 31 and 39, got:\n", naive_init_log) #src
 #=
-The initialization converges, but look at bus 39. It carries a generator and a load, and the
-load does not draw its nominal power `ZIPLoad₊Pset`:
+The initialization converges, but it warns about buses 31 and 39: they have one unknown more than
+they have equations. Both carry a generator and a load. On bus 39, the load does not draw its
+nominal power `ZIPLoad₊Pset`:
 =#
 isapprox(s0_naive.v[39, :ZIPLoad₊P], s0_naive.v[39, :ZIPLoad₊Pset]; rtol=0.05) && error("bus 39 split looks right, update the text") #hide #md
 s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
@@ -159,7 +154,6 @@ current splits between machine and load is not fixed by anything:
 The torque setpoint of the machine and the voltage setpoint `ZIPLoad₊Vset` of the load trade
 off against each other without changing anything at the terminal of the bus. The solver picks
 one of infinitely many solutions, here one where the load sits at an absurd voltage setpoint.
-The same holds for the slack bus 31, which carries a controlled machine and a load.
 
 ## One Power Flow Model per Injector
 
@@ -221,7 +215,7 @@ end #hide #md
 close(init_log_io) #hide #md
 ## show only the blocks where the power flow values enter #hide #md
 init_blocks = split(read(init_log_path, String), r"\n(?= - )") #hide #md
-init_blocks = filter(b -> occursin(r"Additional defaults|Constrain observable defaults", b), init_blocks) #hide #md
+init_blocks = filter(b -> occursin(r"Additional defaults|pinned observables", b), init_blocks) #hide #md
 length(init_blocks) == 2 || error("subverbose output of bus 39 changed, update the excerpt") #hide #md
 println("...\n", join(strip.(init_blocks, '\n'), "\n...\n"), "\n...") #hide #md
 nothing #hide #md
