@@ -25,34 +25,34 @@ function build_network()
 
     Network([slackbus, genbus], [line])
 end
-nw = build_network()</code></pre><p>In our heads, <code>pv</code> stands for the machine and <code>pq</code> for the load. The power flow does not know that: its model of the bus is a different model with different names, so only the voltage and the <em>total</em> current at the bus are handed over to the dynamic initialization.</p><div class="admonition is-info" id="A-pedagogical-example-e706f5e9039ca1db"><header class="admonition-header">A pedagogical example<a class="admonition-anchor" href="#A-pedagogical-example-e706f5e9039ca1db" title="Permalink"></a></header><div class="admonition-body"><p>In practice you would not write such a power flow model by hand. You would give each injector its own power flow behavior, and the network initializes right away:</p><pre><code class="language-julia hljs">nw_specs = build_network()
+nw = build_network()</code></pre><p>In our heads, <code>pv</code> stands for the machine and <code>pq</code> for the load. The power flow does not know that: its model of the bus is a different model with different names, so only the voltage and the <em>total</em> current at the bus are handed over to the dynamic initialization.</p><div class="admonition is-info" id="A-pedagogical-example-a1958ac369e1c3af"><header class="admonition-header">A pedagogical example<a class="admonition-anchor" href="#A-pedagogical-example-a1958ac369e1c3af" title="Permalink"></a></header><div class="admonition-body"><p>In practice you would not write such a power flow model by hand. You would give each injector its own power flow behavior, and the network initializes right away:</p><pre><code class="language-julia hljs">nw_specs = build_network()
 set_pfmodel!(nw_specs[VIndex(2)], [:machine =&gt; pfPV(P=0.8, V=1.102),
                                    :load    =&gt; pfPQ(P=-0.3, Q=-0.1)])
 s0 = initialize_from_pf(nw_specs)
-(; Pm = s0[VIndex(2, :machine₊Pm)], Vset = s0[VIndex(2, :load₊Vset)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Pm = 0.8, Vset = 1.1019999999999999)</code></pre><p>The hand-written model makes the initialization fail, and that lets us show the tools a fix is made of. Level 4 at the end of the page comes back to why the version above works.</p></div></div><p>The dynamic bus has two states and two outputs, so four equations — but five unknowns. <code>free_u</code> lists the states that carry no default and therefore have to be solved for:</p><pre><code class="language-julia hljs">free_u(nw[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2-element Vector{Symbol}:
+(; Pm = s0[VIndex(2, :machine₊Pm)], Vset = s0[VIndex(2, :load₊Vset)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Pm = 0.8000000000000004, Vset = 1.1019999999999996)</code></pre><p>The hand-written model makes the initialization fail, and that lets us show the tools a fix is made of. Level 4 at the end of the page comes back to why the version above works.</p></div></div><p>The dynamic bus has two states and two outputs, so four equations — but five unknowns. <code>free_u</code> lists the states that carry no default and therefore have to be solved for:</p><pre><code class="language-julia hljs">free_u(nw[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2-element Vector{Symbol}:
  :machine₊ω
  :machine₊θ</code></pre><p>and <code>free_p</code> does the same for the parameters:</p><pre><code class="language-julia hljs">free_p(nw[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">3-element Vector{Symbol}:
  :machine₊Pm
  :machine₊V
- :load₊Vset</code></pre><p>Four of those five belong to the machine and are exactly the ones the previous page solved for. The fifth, <code>load₊Vset</code>, is the voltage at which the load draws its nominal power. Nothing in the total current says how it splits between machine and load, so nothing determines <code>Vset</code>. Initialization says so and gives up:</p><pre><code class="language-julia hljs">initialize_from_pf(nw)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span>-&gt; 0.0
-<span class="sgr1">Initialize VIndex(2) </span><span class="sgr33"> - WARNING: Initialization problem is underconstrained (5 vars for 4 equations). Created NonlinearLeastSquaresProblem for:</span>
-   - :machine₊ω  (guess= 1)
-   - :machine₊θ  (guess= 0)
-   - :machine₊Pm (guess= 1)
-   - :machine₊V  (guess= 1)
-   - :load₊Vset  (guess= 1)
-DimensionMismatch: matrix is not square: dimensions are (4, 5)</code></pre><p>The line to look for is the warning: <em>&quot;Initialization problem is underconstrained (5 vars for 4 equations)&quot;</em>, followed by the list of the five. The error after it is only the fallout — a nonlinear solve with more unknowns than equations has no unique answer.</p><h2 id="Level-1:-pin-the-value-by-hand"><a class="docs-heading-anchor" href="#Level-1:-pin-the-value-by-hand">Level 1: pin the value by hand</a><a id="Level-1:-pin-the-value-by-hand-1"></a><a class="docs-heading-anchor-permalink" href="#Level-1:-pin-the-value-by-hand" title="Permalink"></a></h2><p>The most direct fix: decide what <code>Vset</code> should be and give it a <code>default</code>, so it stops being an unknown. The sensible choice is the voltage the bus actually settles at, and we can look that up in the power flow solution:</p><pre><code class="language-julia hljs">nw = build_network()
+ :load₊Vset</code></pre><p>Four of those five belong to the machine and are exactly the ones the previous page solved for. The fifth, <code>load₊Vset</code>, is the voltage at which the load draws its nominal power. Nothing in the total current says how it splits between machine and load, so nothing determines <code>Vset</code>. Initialization says so and gives up:</p><pre><code class="language- hljs">try#hide
+initialize_from_pf(nw)
+@assert false &quot;Expected to throw&quot;#hide
+catch e#hide
+e isa AssertionError &amp;&amp; rethrow()#hide
+showerror(stdout, e)#hide
+end#hide
+nothing # hide</code></pre><p>The line to look for is the warning: <em>&quot;Initialization problem is underconstrained (5 vars for 4 equations)&quot;</em>. The error after it is only the fallout — a nonlinear solve with more unknowns than equations has no unique answer.</p><h2 id="Level-1:-pin-the-value-by-hand"><a class="docs-heading-anchor" href="#Level-1:-pin-the-value-by-hand">Level 1: pin the value by hand</a><a id="Level-1:-pin-the-value-by-hand-1"></a><a class="docs-heading-anchor-permalink" href="#Level-1:-pin-the-value-by-hand" title="Permalink"></a></h2><p>The most direct fix: decide what <code>Vset</code> should be and give it a <code>default</code>, so it stops being an unknown. The sensible choice is the voltage the bus actually settles at, and we can look that up in the power flow solution:</p><pre><code class="language-julia hljs">nw = build_network()
 pfs = solve_powerflow(nw)
 vmag = pfs[VIndex(2, :busbar₊u_mag)]   # voltage magnitude at bus 2</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.102</code></pre><p><a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.set_default%21"><code>set_default!</code></a> writes that number into the component&#39;s metadata, which moves <code>load₊Vset</code> from the &quot;free&quot; to the &quot;fixed&quot; side:</p><pre><code class="language-julia hljs">set_default!(nw[VIndex(2)], :load₊Vset, vmag)
 free_p(nw[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2-element Vector{Symbol}:
  :machine₊Pm
  :machine₊V</code></pre><p>Four unknowns for four equations again, so the initialization goes through. We hand the power flow solution we already have back in as <code>pfs</code>, instead of letting <code>initialize_from_pf</code> compute it a second time:</p><pre><code class="language-julia hljs">s0 = initialize_from_pf(nw; pfs)
-(; Pm = s0[VIndex(2, :machine₊Pm)], P_load = s0[VIndex(2, :load₊P)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Pm = 0.7999999999999998, P_load = -0.3)</code></pre><p>The machine came out at 0.8 pu and the load at −0.3 pu, the split we had in mind for <code>pv</code> and <code>pq</code>. To pin a value for one initialization only, without touching the component, pass it as <code>default_overrides = Dict(VIndex(2, :load₊Vset) =&gt; vmag)</code> instead.</p><p>This is a perfectly good answer for a one-off study. Its cost is that the value is now hard-wired: change a load, a line or a setpoint anywhere in the network, and the bus voltage moves while <code>Vset</code> stays where you put it.</p><h2 id="Level-2:-let-the-component-compute-it"><a class="docs-heading-anchor" href="#Level-2:-let-the-component-compute-it">Level 2: let the component compute it</a><a id="Level-2:-let-the-component-compute-it-1"></a><a class="docs-heading-anchor-permalink" href="#Level-2:-let-the-component-compute-it" title="Permalink"></a></h2><p>The relation &quot;the load&#39;s reference voltage is the voltage at its bus&quot; holds at <em>every</em> operating point. Attaching it to the component instead of writing out its value keeps it true when the operating point changes. NetworkDynamics has two ways to express such a rule:</p><p>An <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitFormula"><code>InitFormula</code></a> <strong>computes</strong> the value and thereby removes an unknown:</p><pre><code class="language-julia hljs">nw = build_network()
+(; Pm = s0[VIndex(2, :machine₊Pm)], P_load = s0[VIndex(2, :load₊P)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Pm = 0.8000000000000004, P_load = -0.3)</code></pre><p>The machine came out at 0.8 pu and the load at −0.3 pu, the split we had in mind for <code>pv</code> and <code>pq</code>. To pin a value for one initialization only, without touching the component, pass it as <code>default_overrides = Dict(VIndex(2, :load₊Vset) =&gt; vmag)</code> instead.</p><p>This is a perfectly good answer for a one-off study. Its cost is that the value is now hard-wired: change a load, a line or a setpoint anywhere in the network, and the bus voltage moves while <code>Vset</code> stays where you put it.</p><h2 id="Level-2:-let-the-component-compute-it"><a class="docs-heading-anchor" href="#Level-2:-let-the-component-compute-it">Level 2: let the component compute it</a><a id="Level-2:-let-the-component-compute-it-1"></a><a class="docs-heading-anchor-permalink" href="#Level-2:-let-the-component-compute-it" title="Permalink"></a></h2><p>The relation &quot;the load&#39;s reference voltage is the voltage at its bus&quot; holds at <em>every</em> operating point. Attaching it to the component instead of writing out its value keeps it true when the operating point changes. NetworkDynamics has two ways to express such a rule:</p><p>An <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitFormula"><code>InitFormula</code></a> <strong>computes</strong> the value and thereby removes an unknown:</p><pre><code class="language-julia hljs">nw = build_network()
 # read as: at initialization, set Vset to the magnitude of the busbar voltage
 formula = @initformula :load₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
 set_initformula!(nw[VIndex(2)], formula)
 
-s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span>-&gt; 0.0
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span>
  - Additional defaults:
    - :busbar₊u_i =  0.029441
@@ -61,19 +61,20 @@ s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="docu
    - :busbar₊i_r = -0.47819
  - InitFormulas set:
    - :load₊Vset =  1.102  (via load₊Vset = sqrt(busbar₊u_r ^ 2 + busbar₊u_i ^ 2))
- - Initialization problem is fully constrained. Created NonlinearLeastSquaresProblem for:
+ - Initialization problem is fully constrained (4 vars for 4 equations). Created NonlinearLeastSquaresProblem for:
    - :machine₊ω  (guess= 1)
    - :machine₊θ  (guess= 0)
    - :machine₊Pm (guess= 1)
    - :machine₊V  (guess= 1)
- - Initialization successful with residual 1.850371707708594e-17
+ - Initialization successful with residual 0.0
    - :machine₊ω  =&gt;  1
    - :machine₊θ  =&gt;  0.026719
    - :machine₊Pm =&gt;  0.8
    - :machine₊V  =&gt;  1.102
+ <span class="sgr32">✓</span> residual 0 &lt; 1e-10
 
-<span class="sgr1">Initialize EIndex(1) </span>-&gt; 0.0
-Initialized network with residual 1.850371707708594e-17!</code></pre><p>See the verbose output, the powerflow solution passed busbar voltages as additional defaults and the formula was used to calcualted <code>Vset</code> from that. Same value as before but nobody had to look it up.</p><p>An <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitConstraint"><code>InitConstraint</code></a> instead <strong>adds an equation</strong>, leaving the symbol free but tying it down:</p><pre><code class="language-julia hljs">nw = build_network()
+<span class="sgr1">Initialize EIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
+Initialized network with residual 0.0!</code></pre><p>See the verbose output, the powerflow solution passed busbar voltages as additional defaults and the formula was used to calcualted <code>Vset</code> from that. Same value as before but nobody had to look it up.</p><p>An <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitConstraint"><code>InitConstraint</code></a> instead <strong>adds an equation</strong>, leaving the symbol free but tying it down:</p><pre><code class="language-julia hljs">nw = build_network()
 # a residual: whatever the solver picks must make this expression zero
 constraint = @initconstraint :load₊Vset - sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
 set_initconstraint!(nw[VIndex(2)], constraint)
@@ -90,7 +91,7 @@ formula = @pfinitformula begin
 end
 set_pfinitformula!(nw[VIndex(2)], formula)
 
-s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span>-&gt; 0.0
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span>
  - Additional defaults:
    - :busbar₊u_i =  0.029441
@@ -102,29 +103,26 @@ s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="docu
    - :machine₊terminal₊i_i = -0.99279  (obs)
    - :load₊terminal₊i_r    = -0.27456  (obs)
    - :load₊terminal₊i_i    =  0.083439 (obs)
- - Constrain observable defaults:
-   - :load₊terminal₊i_i    =  0.083439
-   - :load₊terminal₊i_r    = -0.27456
-   - :machine₊terminal₊i_i = -0.99279
-   - :machine₊terminal₊i_r =  0.75274
+ - Inject 4 additional constraints for pinned observables :load₊terminal₊i_i, :load₊terminal₊i_r, :machine₊terminal₊i_i, :machine₊terminal₊i_r
  - Initialization problem is overconstrained (5 vars for 8 equations). Created NonlinearLeastSquaresProblem for:
    - :machine₊ω  (guess= 1)
    - :machine₊θ  (guess= 0)
    - :machine₊Pm (guess= 1)
    - :machine₊V  (guess= 1)
    - :load₊Vset  (guess= 1)
- - Initialization successful with residual 1.9506192212679625e-16
+ - Initialization successful with residual 1.9871314416852099e-16
    - :machine₊ω  =&gt;  1
    - :machine₊θ  =&gt;  0.026719
    - :machine₊Pm =&gt;  0.8
    - :machine₊V  =&gt;  1.102
    - :load₊Vset  =&gt;  1.102
+ <span class="sgr32">✓</span> residual 2e-16 &lt; 1e-10
 
-<span class="sgr1">Initialize EIndex(1) </span>-&gt; 0.0
-Initialized network with residual 5.551115123125783e-17!</code></pre><p>Here the formulas provide fixed values for observables: the terminal currents are not states of the problem, so pinning them cannot make the problem smaller. NetworkDynamics turns such pinned observables into constraints instead, which is what the log shows. That leads to five unknowns for eight equations, and the nonlinear solve succeeds. <a href="../API/#PowerDynamics.initialize_from_pf"><code>initialize_from_pf</code></a> evaluates the <code>@pf(…)</code> parts after the power flow, so the rules stay true when the operating point changes.</p><p>This is what the specs in the box at the top of the page do by themselves. They replace the injectors by name, so <code>initialize_from_pf</code> can pair each injector with its power flow unit and hand over the terminal currents just like above, with no rule attached:</p><pre><code class="language-julia hljs">nw = build_network()
+<span class="sgr1">Initialize EIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
+Initialized network with residual 1.850371707708594e-17!</code></pre><p>Here the formulas provide fixed values for observables: the terminal currents are not states of the problem, so pinning them cannot make the problem smaller. NetworkDynamics turns such pinned observables into constraints instead, which is what the log shows. That leads to five unknowns for eight equations, and the nonlinear solve succeeds. <a href="../API/#PowerDynamics.initialize_from_pf"><code>initialize_from_pf</code></a> evaluates the <code>@pf(…)</code> parts after the power flow, so the rules stay true when the operating point changes.</p><p>This is what the specs in the box at the top of the page do by themselves. They replace the injectors by name, so <code>initialize_from_pf</code> can pair each injector with its power flow unit and hand over the terminal currents just like above, with no rule attached:</p><pre><code class="language-julia hljs">nw = build_network()
 set_pfmodel!(nw[VIndex(2)], [:machine =&gt; pfPV(P=0.8, V=1.102),
                              :load    =&gt; pfPQ(P=-0.3, Q=-0.1)])
-s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span>-&gt; 0.0
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span>
  - Additional defaults:
    - :machine₊terminal₊i_r =  0.75274
@@ -135,23 +133,20 @@ s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])</code></pre><pre class="docu
    - :busbar₊i_i           =  0.90935
    - :busbar₊i_r           = -0.47819
    - :load₊terminal₊i_r    = -0.27456
- - Constrain observable defaults:
-   - :load₊terminal₊i_i    =  0.083439
-   - :load₊terminal₊i_r    = -0.27456
-   - :machine₊terminal₊i_i = -0.99279
-   - :machine₊terminal₊i_r =  0.75274
+ - Inject 4 additional constraints for pinned observables :load₊terminal₊i_i, :load₊terminal₊i_r, :machine₊terminal₊i_i, :machine₊terminal₊i_r
  - Initialization problem is overconstrained (5 vars for 8 equations). Created NonlinearLeastSquaresProblem for:
    - :machine₊ω  (guess= 1)
    - :machine₊θ  (guess= 0)
    - :machine₊Pm (guess= 1)
    - :machine₊V  (guess= 1)
    - :load₊Vset  (guess= 1)
- - Initialization successful with residual 1.6827513181659802e-16
+ - Initialization successful with residual 1.9516816967850741e-16
    - :machine₊ω  =&gt;  1
    - :machine₊θ  =&gt;  0.026719
    - :machine₊Pm =&gt;  0.8
    - :machine₊V  =&gt;  1.102
    - :load₊Vset  =&gt;  1.102
+ <span class="sgr32">✓</span> residual 2e-16 &lt; 1e-10
 
-<span class="sgr1">Initialize EIndex(1) </span>-&gt; 0.0
-Initialized network with residual 1.850371707708594e-17!</code></pre><p>The same four terminal currents show up in the log, this time as <code>Additional defaults</code> handed over by the power flow. The same works without specs: <code>:machine =&gt; PVConstraint(; name=:machine, P=0.8, V=1.102)</code> replaces the injector by the very model we wrote by hand at the top, now under the injector&#39;s name.</p><h2 id="Summary"><a class="docs-heading-anchor" href="#Summary">Summary</a><a id="Summary-1"></a><a class="docs-heading-anchor-permalink" href="#Summary" title="Permalink"></a></h2><table><tr><th style="text-align: left">you want to …</th><th style="text-align: left">use</th><th style="text-align: left">lives in</th></tr><tr><td style="text-align: left">pin a value for one scenario</td><td style="text-align: left"><code>default_overrides</code></td><td style="text-align: left">the init call</td></tr><tr><td style="text-align: left">pin a value on a component</td><td style="text-align: left"><a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.set_default%21"><code>set_default!</code></a></td><td style="text-align: left">the component</td></tr><tr><td style="text-align: left">compute a value from others</td><td style="text-align: left"><code>initf</code> / <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitFormula"><code>InitFormula</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">impose a relation you cannot solve for</td><td style="text-align: left"><a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitConstraint"><code>InitConstraint</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">only help the solver start</td><td style="text-align: left"><code>guessf</code> / <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.GuessFormula"><code>GuessFormula</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">any of the above, from power flow values</td><td style="text-align: left"><a href="../API/#PowerDynamics.PFInitFormula"><code>PFInitFormula</code></a> / <a href="../API/#PowerDynamics.PFInitConstraint"><code>PFInitConstraint</code></a></td><td style="text-align: left">the model</td></tr></table></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../initialization/">« Initialization</a><a class="docs-footer-nextpage" href="../Library/">Component Library »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 18:36">Tuesday 15 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+<span class="sgr1">Initialize EIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
+Initialized network with residual 1.850371707708594e-17!</code></pre><p>The same four terminal currents show up in the log, this time as <code>Additional defaults</code> handed over by the power flow. The same works without specs: <code>:machine =&gt; PVConstraint(; name=:machine, P=0.8, V=1.102)</code> replaces the injector by the very model we wrote by hand at the top, now under the injector&#39;s name.</p><h2 id="Summary"><a class="docs-heading-anchor" href="#Summary">Summary</a><a id="Summary-1"></a><a class="docs-heading-anchor-permalink" href="#Summary" title="Permalink"></a></h2><table><tr><th style="text-align: left">you want to …</th><th style="text-align: left">use</th><th style="text-align: left">lives in</th></tr><tr><td style="text-align: left">pin a value for one scenario</td><td style="text-align: left"><code>default_overrides</code></td><td style="text-align: left">the init call</td></tr><tr><td style="text-align: left">pin a value on a component</td><td style="text-align: left"><a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.set_default%21"><code>set_default!</code></a></td><td style="text-align: left">the component</td></tr><tr><td style="text-align: left">compute a value from others</td><td style="text-align: left"><code>initf</code> / <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitFormula"><code>InitFormula</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">impose a relation you cannot solve for</td><td style="text-align: left"><a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.InitConstraint"><code>InitConstraint</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">only help the solver start</td><td style="text-align: left"><code>guessf</code> / <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.GuessFormula"><code>GuessFormula</code></a></td><td style="text-align: left">the model</td></tr><tr><td style="text-align: left">any of the above, from power flow values</td><td style="text-align: left"><a href="../API/#PowerDynamics.PFInitFormula"><code>PFInitFormula</code></a> / <a href="../API/#PowerDynamics.PFInitConstraint"><code>PFInitConstraint</code></a></td><td style="text-align: left">the model</td></tr></table></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../initialization/">« Initialization</a><a class="docs-footer-nextpage" href="../Library/">Component Library »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 18:07">Wednesday 16 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

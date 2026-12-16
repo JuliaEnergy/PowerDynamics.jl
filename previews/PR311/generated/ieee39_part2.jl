@@ -105,8 +105,9 @@ dump_initial_state(nw[VIndex(30)]; obs=false)
 
 s0_naive = initialize_from_pf(nw; pfs, verbose=false)
 
-# The initialization converges, but look at bus 39. It carries a generator and a load, and the
-# load does not draw its nominal power `ZIPLoad₊Pset`:
+# The initialization converges, but it warns about buses 31 and 39: they have one unknown more than
+# they have equations. Both carry a generator and a load. On bus 39, the load does not draw its
+# nominal power `ZIPLoad₊Pset`:
 
 s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
 
@@ -127,7 +128,6 @@ s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
 # The torque setpoint of the machine and the voltage setpoint `ZIPLoad₊Vset` of the load trade
 # off against each other without changing anything at the terminal of the bus. The solver picks
 # one of infinitely many solutions, here one where the load sits at an absurd voltage setpoint.
-# The same holds for the slack bus 31, which carries a controlled machine and a load.
 #
 # ## One Power Flow Model per Injector
 #

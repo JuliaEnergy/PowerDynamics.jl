@@ -49,22 +49,23 @@ set_pfmodel!(bus3, pfPQ(P=-0.6, Q=-0.2))</code></pre><h3 id="Building-the-Networ
  └─ 3 edges (1 unique type)
 Edge-Aggregation using SequentialAggregator(+)</code></pre><p>The Network object tells us that we&#39;ve just defined a system with 7 States and 66 parameters. We have 3 vertices of 2 unique types (the inverter bus and the load bus) and 3 edges of a single unique type (all power lines are the same pi-line type).</p><p>The &quot;states&quot; and &quot;parameters&quot; already hint at a very important property of PowerDynamics/NetworkDynamics: in the end, the whole network is just a big DAE system of the form</p><p class="math-container">\[\mathbf{M}\,\dot{\mathbf{x}} = f(\mathbf{x}, \mathbf{p}, t)\]</p><p>where <span>$\mathbf{x}$</span> are the states and <span>$\mathbf{p}$</span> the parameters. This is very important to keep in mind, because it allows us to integrate seamlessly with the whole SciML ecosystem and, most importantly, <a href="https://docs.sciml.ai/DiffEqDocs/stable/">DifferentialEquations.jl</a>.</p><p>The 7 states are essentially just the states of our models stacked on top of eachother. Look at the representation of our Vertex and EdgeModels above to see their contribution:</p><ul><li>Bus 1: 3 states, 12 parameters</li><li>Bus 2 &amp; 3: 2 states, 6 parameters each</li><li>Lines 1,2 and 3: 0 states, 14 parameters each</li></ul><p>In sum, we get the 7 states and 66 parameters.</p><p>Note that every bus and every line carries four per-unit base parameters on top of its model parameters (<code>busbar₊Vbase</code> resp. <code>src₊Vbase</code>/<code>dst₊Vbase</code>, and <code>systembase₊Sbase</code>/<code>ωbase</code>/<code>ωframe</code>); see <a href="../../ModelingConcepts/#Modeling-Concepts">Modeling Concepts</a> for what they mean.</p><div class="admonition is-success" id="Advanced:-State-and-Parameter-Ordering-2d271e9e5826b1d5"><header class="admonition-header">Advanced: State and Parameter Ordering<a class="admonition-anchor" href="#Advanced:-State-and-Parameter-Ordering-2d271e9e5826b1d5" title="Permalink"></a></header><div class="admonition-body"><p>Even though the states and parameters are essential &quot;just stacked&quot; on top of eachother, the ordering is not trivial due to performance reasons. Never rely on the ordering of states or parameters in the full system! PowerDynamics and NetworkDynamics provides lots of helper functions for so-called &quot;SymbolicIndexing&quot; to circumvent this.</p></div></div><h3 id="Initializing-the-System-via-Power-Flow"><a class="docs-heading-anchor" href="#Initializing-the-System-via-Power-Flow">Initializing the System via Power Flow</a><a id="Initializing-the-System-via-Power-Flow-1"></a><a class="docs-heading-anchor-permalink" href="#Initializing-the-System-via-Power-Flow" title="Permalink"></a></h3><p>With the network constructed, we can finally find our equilibrium point. We do so using <a href="../../API/#PowerDynamics.initialize_from_pf"><code>initialize_from_pf</code></a>:</p><pre><code class="language-julia hljs">s0 = initialize_from_pf(nw; verbose=true, subverbose=true)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span>
  - Additional defaults:
-   - :busbar₊u_i = -2.2848e-25
    - :busbar₊u_r =  1
+   - :busbar₊u_i = -1.4519e-25
    - :busbar₊i_i =  0.56765
    - :busbar₊i_r = -1.0068
- - Initialization problem is fully constrained. Created NonlinearLeastSquaresProblem for:
+ - Initialization problem is fully constrained (5 vars for 5 equations). Created NonlinearLeastSquaresProblem for:
    - :droop₊δ     (guess= 0)
    - :droop₊Qfilt (guess= 1)
    - :droop₊Pfilt (guess= 1)
    - :droop₊Pset  (guess= 1)
    - :droop₊Qset  (guess= 0)
- - Initialization successful with residual 2.2263216751727203e-15
-   - :droop₊δ     =&gt;  1.6164e-16
+ - Initialization successful with residual 3.980555984379486e-17
+   - :droop₊δ     =&gt;  3.9806e-17
    - :droop₊Qfilt =&gt;  0.56765
    - :droop₊Pfilt =&gt;  1.0068
    - :droop₊Pset  =&gt;  1.0068
    - :droop₊Qset  =&gt;  0.56765
+ <span class="sgr32">✓</span> residual 4e-17 &lt; 1e-10
 
 <span class="sgr1">Initialize VIndex(2) </span>
  - Additional defaults:
@@ -72,25 +73,31 @@ Edge-Aggregation using SequentialAggregator(+)</code></pre><p>The Network object
    - :busbar₊u_r =  0.96543
    - :busbar₊i_i = -0.3289
    - :busbar₊i_r =  0.39937
- - Initialization problem is overconstrained (2 vars for 4 equations). Created NonlinearLeastSquaresProblem for:
+ - Checked for trivial init conditions:
+   - 2 component equations contain no free variable
+ - Initialization problem is fully constrained (2 vars for 2 equations). Created NonlinearLeastSquaresProblem for:
    - :load₊B (guess= 1)
    - :load₊G (guess= 1)
- - Initialization successful with residual 4.577566798522237e-16
+ - Initialization successful with residual 5.23691153334427e-16
    - :load₊B =&gt; -0.32121
    - :load₊G =&gt;  0.42828
+ <span class="sgr32">✓</span> residual 5.2e-16 &lt; 1e-10
 
 <span class="sgr1">Initialize VIndex(3) </span>
  - Additional defaults:
-   - :busbar₊u_r =  0.96774
    - :busbar₊u_i = -0.051117
+   - :busbar₊u_r =  0.96774
    - :busbar₊i_i = -0.23875
    - :busbar₊i_r =  0.60739
- - Initialization problem is overconstrained (2 vars for 4 equations). Created NonlinearLeastSquaresProblem for:
+ - Checked for trivial init conditions:
+   - 2 component equations contain no free variable
+ - Initialization problem is fully constrained (2 vars for 2 equations). Created NonlinearLeastSquaresProblem for:
    - :load₊B (guess= 1)
    - :load₊G (guess= 1)
  - Initialization successful with residual 1.1443916996305594e-16
    - :load₊B =&gt; -0.21296
    - :load₊G =&gt;  0.63889
+ <span class="sgr32">✓</span> residual 1.1e-16 &lt; 1e-10
 
 <span class="sgr1">Initialize EIndex(1) </span>
  - Additional defaults:
@@ -99,13 +106,16 @@ Edge-Aggregation using SequentialAggregator(+)</code></pre><p>The Network object
    - :dst₊i_i = -0.29885
    - :dst₊i_r =  0.46871
    - :dst₊u_i = -0.043883
-   - :src₊u_i = -2.2848e-25
+   - :src₊u_i = -1.4519e-25
    - :dst₊u_r =  0.96543
    - :src₊u_r =  1
  - InitFormulas set:
    - :src₊Vbase =  1  (via default_from(:src, :busbar₊Vbase))
    - :dst₊Vbase =  1  (via default_from(:dst, :busbar₊Vbase))
+ - Checked for trivial init conditions:
+   - 4 component equations contain no free variable
  - No free variables! Residual 0.0
+ <span class="sgr32">✓</span> residual 0 &lt; 1e-10
 
 <span class="sgr1">Initialize EIndex(2) </span>
  - Additional defaults:
@@ -114,13 +124,16 @@ Edge-Aggregation using SequentialAggregator(+)</code></pre><p>The Network object
    - :dst₊i_i = -0.2688
    - :dst₊i_r =  0.53805
    - :dst₊u_i = -0.051117
-   - :src₊u_i = -2.2848e-25
+   - :src₊u_i = -1.4519e-25
    - :dst₊u_r =  0.96774
    - :src₊u_r =  1
  - InitFormulas set:
    - :src₊Vbase =  1  (via default_from(:src, :busbar₊Vbase))
    - :dst₊Vbase =  1  (via default_from(:dst, :busbar₊Vbase))
+ - Checked for trivial init conditions:
+   - 4 component equations contain no free variable
  - No free variables! Residual 0.0
+ <span class="sgr32">✓</span> residual 0 &lt; 1e-10
 
 <span class="sgr1">Initialize EIndex(3) </span>
  - Additional defaults:
@@ -135,18 +148,21 @@ Edge-Aggregation using SequentialAggregator(+)</code></pre><p>The Network object
  - InitFormulas set:
    - :src₊Vbase =  1  (via default_from(:src, :busbar₊Vbase))
    - :dst₊Vbase =  1  (via default_from(:dst, :busbar₊Vbase))
+ - Checked for trivial init conditions:
+   - 4 component equations contain no free variable
  - No free variables! Residual 0.0
+ <span class="sgr32">✓</span> residual 0 &lt; 1e-10
 
-Initialized network with residual 3.352249665169045e-14!</code></pre><p>This function actually does quite a lot.</p><ol><li>It extracts the powerflow model for each component constructing the powerflow problem.</li><li>It solves the powerflow problem.</li><li>From the solution, we know the voltages and powers at each bus. Consequently, we also know the currents at each bus. This means we can directly &quot;map&quot; the powerflow solution to the inputs and outputs of each dynamic model.</li><li>For each dynamic model, we &quot;fix&quot; the inputs and outputs and try to find values for the states (and potentially parameters) such that the component model is in equilibrium. This is done using a nonlinear solver.</li></ol><p>In the log statements, we see which variables/parameters were considered free during the initialization of each component. This behavior can be fine-tuned in a lot of ways, which are beyond the scope of this tutorial. However, here we see that, for example, the complex parameter <span>$Y = B + j\,G$</span> of the constant Y-load was initially left free but then initialized from the powerflow solution. This means that <span>$Y$</span> is now set in a way that it draws the correct amount of power at the given voltage.</p><p>Similarly, we see that the inverter bus had the parameters <span>$P_{set}$</span> and <span>$Q_{set}$</span> free, which were also initialized from the powerflow solution. This is important, because we need to achieve power balance in the system, and due to the losses in the lines it&#39;s not possible to know the exact power injections a priori.</p><p>The return value of the <code>initialize_from_pf</code> function is a so-called <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.NWState"><code>NWState</code></a> object, which wraps flat <span>$x$</span> and <span>$p$</span> vectors and provides a lot of helper functions to access and modify states (including observables) and parameters.</p><p>Lets inspect this object further:</p><pre><code class="language-julia hljs">s0</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">NWState{Vector{Float64}} of Network (3 vertices, 3 edges)
-  ├─ VIndex(1, :droop₊δ)     =&gt; 1.616401671574186e-16
-  ├─ VIndex(1, :droop₊Qfilt) =&gt; 0.5676464975212677
-  ├─ VIndex(1, :droop₊Pfilt) =&gt; 1.0067646497521265
+Initialized network with residual 8.893096064267788e-15!</code></pre><p>This function actually does quite a lot.</p><ol><li>It extracts the powerflow model for each component constructing the powerflow problem.</li><li>It solves the powerflow problem.</li><li>From the solution, we know the voltages and powers at each bus. Consequently, we also know the currents at each bus. This means we can directly &quot;map&quot; the powerflow solution to the inputs and outputs of each dynamic model.</li><li>For each dynamic model, we &quot;fix&quot; the inputs and outputs and try to find values for the states (and potentially parameters) such that the component model is in equilibrium. This is done using a nonlinear solver.</li></ol><p>In the log statements, we see which variables/parameters were considered free during the initialization of each component. This behavior can be fine-tuned in a lot of ways, which are beyond the scope of this tutorial. However, here we see that, for example, the complex parameter <span>$Y = B + j\,G$</span> of the constant Y-load was initially left free but then initialized from the powerflow solution. This means that <span>$Y$</span> is now set in a way that it draws the correct amount of power at the given voltage.</p><p>Similarly, we see that the inverter bus had the parameters <span>$P_{set}$</span> and <span>$Q_{set}$</span> free, which were also initialized from the powerflow solution. This is important, because we need to achieve power balance in the system, and due to the losses in the lines it&#39;s not possible to know the exact power injections a priori.</p><p>The return value of the <code>initialize_from_pf</code> function is a so-called <a href="https://juliadynamics.github.io/NetworkDynamics.jl/stable/API/#NetworkDynamics.NWState"><code>NWState</code></a> object, which wraps flat <span>$x$</span> and <span>$p$</span> vectors and provides a lot of helper functions to access and modify states (including observables) and parameters.</p><p>Lets inspect this object further:</p><pre><code class="language-julia hljs">s0</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">NWState{Vector{Float64}} of Network (3 vertices, 3 edges)
+  ├─ VIndex(1, :droop₊δ)     =&gt; 3.980555969860852e-17
+  ├─ VIndex(1, :droop₊Qfilt) =&gt; 0.5676464975212676
+  ├─ VIndex(1, :droop₊Pfilt) =&gt; 1.0067646497521268
   ├─ VIndex(2, :busbar₊u_r)  =&gt; 0.9654281128037676
   ├─ VIndex(2, :busbar₊u_i)  =&gt; -0.04388282011689339
   ├─ VIndex(3, :busbar₊u_r)  =&gt; 0.9677395909465843
-  └─ VIndex(3, :busbar₊u_i)  =&gt; -0.051117179883106614<span class="sgr90">
+  └─ VIndex(3, :busbar₊u_i)  =&gt; -0.05111717988310662<span class="sgr90">
  p = NWParameter([1.0, 100.0, 314.159, 1.0, 1.00676, 0.567646, 1.0, 1.0, 0.05, 0.05  …  1.0, 0.01, 0.1, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
- t = nothing</span></code></pre><p>At the highest level, we see the values of the 7 states in the network and their symbolic indices. Those indices can be used to access values directly:</p><pre><code class="language-julia hljs">s0[VIndex(1, :droop₊Pfilt)]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0067646497521265</code></pre><div class="admonition is-success" id="Tip-e642e7a80da87b27"><header class="admonition-header">Tip<a class="admonition-anchor" href="#Tip-e642e7a80da87b27" title="Permalink"></a></header><div class="admonition-body"><p>In most julia dev environments you can type <code>\_+&lt;TAB&gt;</code> to autocomplete the MTK namespace separator <code>₊</code>.</p></div></div><p>Often, you want to access observables or parameters instead of states. There is a whole filtering and access mechanism you can use for that. For example, in PD.jl, each bus has the states <code>:busbar₊P</code> and <code>:busbar₊Q</code>. We can inspect them on all vertices using:</p><pre><code class="language-julia hljs">s0.v(:, [:busbar₊P, :busbar₊Q])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
+ t = nothing</span></code></pre><p>At the highest level, we see the values of the 7 states in the network and their symbolic indices. Those indices can be used to access values directly:</p><pre><code class="language-julia hljs">s0[VIndex(1, :droop₊Pfilt)]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0067646497521268</code></pre><div class="admonition is-success" id="Tip-e642e7a80da87b27"><header class="admonition-header">Tip<a class="admonition-anchor" href="#Tip-e642e7a80da87b27" title="Permalink"></a></header><div class="admonition-body"><p>In most julia dev environments you can type <code>\_+&lt;TAB&gt;</code> to autocomplete the MTK namespace separator <code>₊</code>.</p></div></div><p>Often, you want to access observables or parameters instead of states. There is a whole filtering and access mechanism you can use for that. For example, in PD.jl, each bus has the states <code>:busbar₊P</code> and <code>:busbar₊Q</code>. We can inspect them on all vertices using:</p><pre><code class="language-julia hljs">s0.v(:, [:busbar₊P, :busbar₊Q])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
   Component filter: VIndex(Colon())
   State filter:     [:busbar₊P, :busbar₊Q]
   Types:<span class="sgr92"><span class="sgr1">  states ✓</span></span><span class="sgr1"><span class="sgr93">  parameters ✓</span><span class="sgr95">  inputs ✓</span><span class="sgr94">  outputs ✓</span><span class="sgr96">  observables ✓</span></span>
@@ -221,7 +237,7 @@ sol = solve(prob, Rodas5P());</code></pre><pre class="documenter-example-output"
     lines!(ax, sol, idxs=VIndex(1, :busbar₊Q))
     axislegend(ax)
     fig
-end</code></pre><img src="e16671f9.png" alt="Example block output" width="1000" height="600"/><p>Here we see that the active and reactive power demand shoots up in the beginning after we increase Y. The power demand then slowly decreases again. This is probably due to a drop in voltage, which leads to lower power demand on constant Y loads.</p><p>Let&#39;s plot the voltage to verify this:</p><pre><code class="language-julia hljs">let
+end</code></pre><img src="02e37f46.png" alt="Example block output" width="1000" height="600"/><p>Here we see that the active and reactive power demand shoots up in the beginning after we increase Y. The power demand then slowly decreases again. This is probably due to a drop in voltage, which leads to lower power demand on constant Y loads.</p><p>Let&#39;s plot the voltage to verify this:</p><pre><code class="language-julia hljs">let
     fig = Figure()
     ax = Axis(fig[1, 1]; xlabel=&quot;Time [s]&quot;, ylabel=&quot;Voltage [pu]&quot;)
     for i in 1:3
@@ -229,21 +245,21 @@ end</code></pre><img src="e16671f9.png" alt="Example block output" width="1000" 
     end
     axislegend(ax; position=:rc)
     fig
-end</code></pre><img src="6383229e.png" alt="Example block output" width="600" height="450"/><h3 id="Programmatic-Access-to-Variables"><a class="docs-heading-anchor" href="#Programmatic-Access-to-Variables">Programmatic Access to Variables</a><a id="Programmatic-Access-to-Variables-1"></a><a class="docs-heading-anchor-permalink" href="#Programmatic-Access-to-Variables" title="Permalink"></a></h3><p>Instead of plotting, we can also always use the solution interpolation to access values programmatically. For example</p><pre><code class="language-julia hljs">sol(1.0, idxs=VIndex(1,:droop₊ω))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.9983177577203016</code></pre><p>gives us the frequency of the droop inverter at time t=1.0s.</p><p>Similarly, we can extract time series by passing a vector of time points rather than a single point:</p><pre><code class="language-julia hljs">sol([0.1,0.2,0.3], idxs=VIndex(1:3, :busbar₊u_mag))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">t: 3-element Vector{Float64}:
+end</code></pre><img src="5befe2ff.png" alt="Example block output" width="600" height="450"/><h3 id="Programmatic-Access-to-Variables"><a class="docs-heading-anchor" href="#Programmatic-Access-to-Variables">Programmatic Access to Variables</a><a id="Programmatic-Access-to-Variables-1"></a><a class="docs-heading-anchor-permalink" href="#Programmatic-Access-to-Variables" title="Permalink"></a></h3><p>Instead of plotting, we can also always use the solution interpolation to access values programmatically. For example</p><pre><code class="language-julia hljs">sol(1.0, idxs=VIndex(1,:droop₊ω))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.998317757716458</code></pre><p>gives us the frequency of the droop inverter at time t=1.0s.</p><p>Similarly, we can extract time series by passing a vector of time points rather than a single point:</p><pre><code class="language-julia hljs">sol([0.1,0.2,0.3], idxs=VIndex(1:3, :busbar₊u_mag))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">t: 3-element Vector{Float64}:
  0.1
  0.2
  0.3
 u: 3-element Vector{Vector{Float64}}:
  [1.0, 0.9664249287416254, 0.9690886863257997]
- [0.9989668617374559, 0.9630680755692811, 0.9668974259039785]
- [0.9986089469493695, 0.9627228221715847, 0.9665507997100616]</code></pre><p>This code gives us the voltage magnitude at all three buses at the time points 0.1s, 0.2s, and 0.3s.</p><p>To deeply inspect a single point, we can also construct a <code>NWState</code> object from the solution for a specific time:</p><pre><code class="language-julia hljs">s095 = NWState(sol, 0.95)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">NWState{Vector{Float64}} of Network (3 vertices, 3 edges)
-  ├─ VIndex(1, :droop₊δ)     =&gt; -0.4012411625956499
-  ├─ VIndex(1, :droop₊Qfilt) =&gt; 0.5992580725555544
-  ├─ VIndex(1, :droop₊Pfilt) =&gt; 1.0404099768969401
-  ├─ VIndex(2, :busbar₊u_r)  =&gt; 0.8670794120518348
-  ├─ VIndex(2, :busbar₊u_i)  =&gt; -0.4179254566763295
-  ├─ VIndex(3, :busbar₊u_r)  =&gt; 0.8679676103616727
-  └─ VIndex(3, :busbar₊u_i)  =&gt; -0.42485653333398693<span class="sgr90">
+ [0.9989668617374876, 0.96306807556929, 0.9668974259039874]
+ [0.9986089469493798, 0.9627228221691626, 0.9665507997076295]</code></pre><p>This code gives us the voltage magnitude at all three buses at the time points 0.1s, 0.2s, and 0.3s.</p><p>To deeply inspect a single point, we can also construct a <code>NWState</code> object from the solution for a specific time:</p><pre><code class="language-julia hljs">s095 = NWState(sol, 0.95)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">NWState{Vector{Float64}} of Network (3 vertices, 3 edges)
+  ├─ VIndex(1, :droop₊δ)     =&gt; -0.4012411627036604
+  ├─ VIndex(1, :droop₊Qfilt) =&gt; 0.5992580725598851
+  ├─ VIndex(1, :droop₊Pfilt) =&gt; 1.0404099768181205
+  ├─ VIndex(2, :busbar₊u_r)  =&gt; 0.8670794120376661
+  ├─ VIndex(2, :busbar₊u_i)  =&gt; -0.41792545678343124
+  ├─ VIndex(3, :busbar₊u_r)  =&gt; 0.8679676103467954
+  └─ VIndex(3, :busbar₊u_i)  =&gt; -0.42485653344142577<span class="sgr90">
  p = NWParameter([1.0, 100.0, 314.159, 1.0, 1.00676, 0.567646, 1.0, 1.0, 0.05, 0.05  …  1.0, 0.01, 0.1, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
  t = 0.95</span></code></pre><p>gives us the state at t=0.95s. We can use the state object for inspection as we did before. For example, we can inspect the power at the destination end of all lines at this point in time:</p><pre><code class="language-julia hljs">s095.e(:, :dst₊P)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
   Component filter: EIndex(Colon())
@@ -252,4 +268,4 @@ u: 3-element Vector{Vector{Float64}}:
 <span class="sgr1">Matching Indices:</span>
   ● EIndex(1, <span class="sgr96">:dst₊P</span>)   0.48866515   :line
   ● EIndex(2, <span class="sgr96">:dst₊P</span>)   0.54448516   :line
-  ● EIndex(3, <span class="sgr96">:dst₊P</span>)   0.052148803  :line</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../getting_started/">« Getting Started</a><a class="docs-footer-nextpage" href="../custom_bus/">Custom Generator Bus »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 18:36">Tuesday 15 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+  ● EIndex(3, <span class="sgr96">:dst₊P</span>)   0.052148803  :line</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../getting_started/">« Getting Started</a><a class="docs-footer-nextpage" href="../custom_bus/">Custom Generator Bus »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 18:07">Wednesday 16 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
