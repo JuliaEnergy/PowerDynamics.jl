@@ -2,10 +2,6 @@
 # base, its injectors replaced, the controls added on top. A compiled base is only taken apart if
 # one of these changes it, otherwise the powerflow model is a copy of it.
 function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
-    if recipe.base isa PowerflowSpec && !isempty(recipe.replacements)
-        error("The bus $(vm.name) is replaced as a whole by a powerflow spec, so its injectors $(join(first.(recipe.replacements), ", ")) cannot be replaced on top.")
-    end
-
     # STAGE 1: The base model
     basemodel = recipe.base isa VertexModel ? recipe.base : vm
 
