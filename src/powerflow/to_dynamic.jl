@@ -45,7 +45,7 @@ of the components stay as they are.
    did not need has no value there (`NaN`) and stays as it is in the dynamic model.
 3. Shared states. The powerflow value is passed as guess.
 
-Step 2 and 3 are optional with `carryover=true`. What is shared depends on how the powerflow model of a
+Step 2 and 3 can be switched off with `carryover=false`. What is shared depends on how the powerflow model of a
 component relates to its dynamic model, because values can only travel between identical models.
 There are three cases:
 
