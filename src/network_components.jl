@@ -132,6 +132,7 @@ Similar to the `Bus` constructor, but takes a pre-compiled `VertexModel`. It cop
 and applies the keyword arguments. This is useful when you want to create new bus models based on a template.
 """
 function compile_bus(template::VertexModel; copy=true, vidx=nothing, pf=nothing, name=template.name, check=true, pairs...)
+    check_init_style([template])
     vertexf = copy ? Base.copy(template) : template
     if name != template.name
         vertexf = VertexModel(vertexf; name, allow_output_sym_clash=true, check)
@@ -249,6 +250,7 @@ function compile_line(
     compile_line(edgef; copy=false, check, kwargs...)
 end
 function compile_line(edgef::EdgeModel; copy=true, src=nothing, dst=nothing, name=edgef.name, check=true, pairs...)
+    check_init_style([edgef])
     if copy
         edgef = Base.copy(edgef)
     end

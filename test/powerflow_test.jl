@@ -1851,6 +1851,8 @@ end
     @test_throws "bus3" initialize_from_pf!(nw; verbose=false)
     # also with the powerflow passed in
     @test_throws "traditional writeback" initialize_from_pf(nw; pfs, verbose=false)
+    # nor can it serve as template
+    @test_throws "traditional writeback" compile_bus(nw[VIndex(3)])
 end
 
 @testset "init values on a component without style are refused" begin

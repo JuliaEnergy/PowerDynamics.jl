@@ -138,10 +138,12 @@ end
 # The powerflow reads the defaults of a component as the model. A component in the traditional
 # style has its init results among them, and init values set by hand on a component without style
 # have no meaning here. Both are refused, so the only init result is a snapshot.
-function check_init_style(nw)
+function check_init_style(nw::Network)
     comps = [nw.im.vertexm; nw.im.edgem]
     explicit = [get_pfmodel(cm) for cm in comps if has_pfmodel(cm)]
-    comps = [comps; filter(m -> m isa NetworkDynamics.ComponentModel, explicit)]
+    check_init_style([comps; filter(m -> m isa NetworkDynamics.ComponentModel, explicit)])
+end
+function check_init_style(comps::AbstractVector)
     style = NetworkDynamics.writeback_style
     traditional = [cm.name for cm in comps if style(cm) === :traditional]
     with_inits = [cm.name for cm in comps if isnothing(style(cm)) && !isempty(get_inits_dict(cm))]
