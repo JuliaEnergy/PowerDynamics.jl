@@ -9,7 +9,7 @@ initialize_from_pf_docstring = raw"""
         pfs = solve_powerflow(nw; pfnw, pfs0, verbose),
         carryover = true,
         check = :error,
-        default_overrides = Dict(),
+        default_overrides = nothing,
         guess_overrides = Dict(),
         kwargs...
     )
@@ -92,7 +92,7 @@ function _init_from_pf(
     sparsepf = nothing,
     carryover = true,
     check = :error,
-    default_overrides = Dict(),
+    default_overrides = nothing,
     guess_overrides = Dict(),
     kwargs...
 )
@@ -118,6 +118,7 @@ function _init_from_pf(
     end
     # also when the powerflow is passed in
     check_init_style(nw)
+    default_overrides = isnothing(default_overrides) ? Dict() : default_overrides
 
     if isnothing(pfs)
         pfnw = isnothing(pfnw) ? powerflow_model(nw; sparse=sparsepf) : pfnw
