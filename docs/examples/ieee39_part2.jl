@@ -121,18 +121,19 @@ governor. They are not given by hand but computed back from the operating point.
 [`initialize_from_pf`](@ref) hands the power flow solution to the dynamic network and
 initializes all components:
 =#
-s0_naive = initialize_from_pf(nw; pfs, verbose=false)
+s0_naive = initialize_from_pf(nw; pfs, verbose=false, underconstrained=:warn);
 nothing #hide #md
 ## the text below relies on the warnings for buses 31 and 39 #src
 naive_init_log = mktemp() do _, io #src
-    redirect_stdout(() -> initialize_from_pf(nw; pfs, verbose=false), io) #src
+    redirect_stdout(() -> initialize_from_pf(nw; pfs, verbose=false, underconstrained=:warn), io) #src
     read(seekstart(io), String) #src
 end #src
 count("underconstrained", naive_init_log) == 2 || error("naive init should warn for buses 31 and 39, got:\n", naive_init_log) #src
 #=
-The initialization converges, but it warns about buses 31 and 39: they have one unknown more than
-they have equations. Both carry a generator and a load. On bus 39, the load does not draw its
-nominal power `ZIPLoad₊Pset`:
+The initialization converges, but it warns about buses 31 and 39: their equations leave one
+unknown undetermined. By default this is an error; we passed `underconstrained=:warn` only to see
+both failing buses at once instead of stopping at the first. Both buses carry a generator and a
+load. On bus 39, the load does not draw its nominal power `ZIPLoad₊Pset`:
 =#
 isapprox(s0_naive.v[39, :ZIPLoad₊P], s0_naive.v[39, :ZIPLoad₊Pset]; rtol=0.05) && error("bus 39 split looks right, update the text") #hide #md
 s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")

@@ -88,9 +88,8 @@ end#hide
 nothing # hide
 ```
 
-The line to look for is the warning: *"Initialization problem is underconstrained (5 vars for
-4 equations)"*. The error after it is only the fallout — a nonlinear solve with more unknowns
-than equations has no unique answer.
+The error says it plainly: the problem is underconstrained, and `load₊Vset` is among the
+variables the equations leave open.
 
 ## Level 1: pin the value by hand
 

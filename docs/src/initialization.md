@@ -250,10 +250,10 @@ components keep switching modes without coming to an end, [`solve_powerflow`](@r
 
 **A component cannot be initialized.** The log names it and the message says what went wrong:
 
-- *"Initialization problem is underconstrained (N vars for M equations)"* — the component has
-  more unknowns than the power flow values determine. Typical for a bus carrying several
-  injectors: nothing tells the solver how the power splits between them. This is a property of
-  the model, and the fix belongs in the model — see
+- *"Initialization problem is underconstrained (N vars for M equations, structural rank R)"* —
+  the component has more unknowns than the power flow values determine. Typical for a bus
+  carrying several injectors: nothing tells the solver how the power splits between them. This
+  is a property of the model, and the fix belongs in the model — see
   [Advanced Component Initialization](@ref).
 - *the residual is too large* — a solution was found but it is not a steady state. Often the
   operating point is not one the model can actually hold (a limiter is active, a setpoint is
