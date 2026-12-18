@@ -36,7 +36,7 @@ export isinjectormodel, isbusmodel, isbranchmodel, islinemodel
 export get_injector_terminal, injector_terminal, set_injector_terminal
 include("interfaces.jl")
 
-export set_voltage!, set_current!, refine_timeseries, unwrap_deg, unwrap_rad
+export refine_timeseries, unwrap_deg, unwrap_rad
 include("utils.jl")
 include("Library/Library.jl")
 using .Library
