@@ -39,6 +39,22 @@ include("testsystems.jl")
 export OpenIPSL_SMIB, ref_rms_error
 include("OpenIPSLUtils.jl")
 
+# pin the interface of a single bus for its component init
+using PowerDynamics.NetworkDynamics: set_default!
+export set_voltage!, set_current!
+function set_voltage!(cf::VertexModel; mag, arg)
+    u = mag * exp(im * arg)
+    set_default!(cf, :busbar₊u_r, real(u))
+    set_default!(cf, :busbar₊u_i, imag(u))
+end
+# the current flowing into the bus for an injection P + jQ, at the voltage set before
+function set_current!(cf::VertexModel; P, Q)
+    u = PowerDynamics.get_default(cf, :busbar₊u_r) + im * PowerDynamics.get_default(cf, :busbar₊u_i)
+    i = -conj((P + im * Q) / u)
+    set_default!(cf, :busbar₊i_r, real(i))
+    set_default!(cf, :busbar₊i_i, imag(i))
+end
+
 using IOCapture: IOCapture
 
 """

@@ -92,7 +92,7 @@ The slack bus maintains constant voltage magnitude and angle,
 representing an infinite bus or strong grid connection.
 =#
 
-slackbus = compile_bus(pfSlack(; V=1), vidx=1)
+slackbus = compile_bus(SlackAlgebraic(; name=:slack), vidx=1)
 
 #=
 ### Dynamic Shunt Capacitor Model
@@ -254,7 +254,7 @@ its static counterpart wants:
 | `DynamicRLBranch(R, X)` | [`PiLine`](@ref)`(R, X)` |
 | `DynamicShunt(B)` | [`StaticShunt`](@ref)`(G=0, B)` |
 | `PQLoad` | itself — it has no states |
-| slack bus | itself — [`pfSlack`](@ref) has no states |
+| `SlackAlgebraic` | itself — it has no states |
 
 The shunt is the one that is easy to forget: leave it out of the power flow model and the
 solution is short by the capacitor's reactive injection, so the dynamic model starts next to,

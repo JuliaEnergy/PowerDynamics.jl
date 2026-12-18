@@ -160,11 +160,11 @@ In both cases, we use current source modeling and connect the device to a dynami
 sg1_bus, bus1, loop1 = let
     @named sm = SyncMachineStatorDynamics(J=3.5, D=1, wL=0.05, R=0.01)
     @named sg1_bus = compile_bus(MTKBus(sm); current_source=true)
-    set_pfmodel!(sg1_bus, pfSlack(V=1, δ=0; current_source=true, assume_io_coupling=true))
+    set_pfmodel!(sg1_bus, pfSlack(V=1, δ=0))
 
     @named shunt = DynamicParallelRCShunt(R=1/0.6, B=1e-5)
     @named bus1 = compile_bus(MTKBus(shunt))
-    set_pfmodel!(bus1, pfShunt(G=0.6, B=1e-5))
+    set_pfmodel!(bus1, :shunt => StaticShunt(G=0.6, B=1e-5; name=:shunt))
 
     loop1 = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:sg1_bus, dst=:bus1)
 
@@ -174,11 +174,11 @@ end
 sg2_bus, bus2, loop2 = let
     @named sm = SyncMachineStatorDynamics(J=3.5, D=1, wL=0.05, R=0.01)
     @named sg2_bus = compile_bus(MTKBus(sm); current_source=true)
-    set_pfmodel!(sg2_bus, pfPV(P=0.5, V=1; current_source=true, assume_io_coupling=true))
+    set_pfmodel!(sg2_bus, pfPV(P=0.5, V=1))
 
     @named shunt = DynamicParallelRCShunt(R=1/0.6, B=1e-5)
     @named bus2 = compile_bus(MTKBus(shunt))
-    set_pfmodel!(bus2, pfShunt(G=0.6, B=1e-5))
+    set_pfmodel!(bus2, :shunt => StaticShunt(G=0.6, B=1e-5; name=:shunt))
 
     loop2 = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:sg2_bus, dst=:bus2)
 
@@ -224,11 +224,11 @@ gfm_bus, bus3, loop3 = let
         vsrc₊Rg = Rc,
     )
     @named gfm_bus = compile_bus(MTKBus(droop); current_source=true)
-    set_pfmodel!(gfm_bus, pfPV(P=0.5, V=1; current_source=true, assume_io_coupling=true))
+    set_pfmodel!(gfm_bus, pfPV(P=0.5, V=1))
 
     @named shunt = DynamicParallelRCShunt(R=1/0.75, B=1e-5)
     @named bus3 = compile_bus(MTKBus(shunt))
-    set_pfmodel!(bus3, pfShunt(G=0.75, B=1e-5))
+    set_pfmodel!(bus3, :shunt => StaticShunt(G=0.75, B=1e-5; name=:shunt))
 
     loop3 = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:gfm_bus, dst=:bus3)
 
@@ -264,11 +264,11 @@ gfl_bus, bus4, loop4 = let
         ki_v_dc = V_dc*C_dc*(f_v_dc*2*pi) * (f_v_dc*2*pi)/4,
     )
     @named gfl_bus = compile_bus(MTKBus(gfl); current_source=true)
-    set_pfmodel!(gfl_bus, pfPQ(P=0.5, Q=-0.2; current_source=true))
+    set_pfmodel!(gfl_bus, pfPQ(P=0.5, Q=-0.2))
 
     @named shunt = DynamicParallelRCShunt(R=1/0.05, B=1e-5)
     @named bus4 = compile_bus(MTKBus(shunt))
-    set_pfmodel!(bus4, pfShunt(G=0.05, B=1e-5))
+    set_pfmodel!(bus4, :shunt => StaticShunt(G=0.05, B=1e-5; name=:shunt))
 
     loop4 = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:gfl_bus, dst=:bus4)
 

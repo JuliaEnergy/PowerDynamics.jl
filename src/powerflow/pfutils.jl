@@ -20,6 +20,8 @@ function show_powerflow(s::NWState)
 end
 show_powerflow(nw::Network) = show_powerflow(NWState(nw))
 
+# Warns if the powerflow model `pfm` does not fit the component `m`. Bases are never passed
+# between the two, so a base which differs already in the defaults is worth a warning here.
 function check_pfmodel(pfm, m)
     in = NetworkDynamics.insym_flat(m)
     pfin = NetworkDynamics.insym_flat(pfm)
@@ -34,6 +36,20 @@ function check_pfmodel(pfm, m)
                - PF mod outputs: $pfout\n\
                Maybe you're trying to attach an voltage source pf model to a current source component?"
     end
+
+    bases = pubase_parameters(m) ∩ pubase_parameters(pfm)
+    differ = filter(bases) do s
+        has_default(m, s) && has_default(pfm, s) && !isequal(get_default(m, s), get_default(pfm, s))
+    end
+    if !isempty(differ)
+        lines = ["  $s: $(get_default(pfm, s)) in the powerflow model, $(get_default(m, s)) in $(m.name)"
+                 for s in differ]
+        list = join(lines, "\n")
+        @warn "The per-unit bases of the powerflow model $(pfm.name) differ from those of \
+               $(m.name):\n$list\nBases are not passed between the two models, so set them on \
+               the powerflow model too, for example with compile_bus(...; Vbase)."
+    end
+    nothing
 end
 
 ####
@@ -66,7 +82,7 @@ plausible wrong number, which is the only failure mode this check exists to catc
 function check_base_consistency(s::NWState; check=:error)
     check === :none && return nothing
     if check !== :error && check !== :warn
-        throw(ArgumentError("`check` must be one of :error, :warn or :none, got $(repr(check))."))
+        throw(ArgumentError("check must be one of :error, :warn or :none, got $(repr(check))."))
     end
     nw = extract_nw(s)
     p = pflat(s)
@@ -100,16 +116,16 @@ function check_base_consistency(s::NWState; check=:error)
     for (e, edge) in pairs(nw.im.edgevec)
         if is_loopback(nw.im.edgem[e])
             _check_matching_base!(msgs, busV[edge.src], busV[edge.dst],
-                "`busbar₊Vbase` of satellite $(_cdescr(nw, VIndex(edge.src)))",
+                "busbar₊Vbase of satellite $(_cdescr(nw, VIndex(edge.src)))",
                 "its hub $(_cdescr(nw, VIndex(edge.dst)))",
                 "the satellite sits electrically at the hub bus")
         else
             _check_matching_base!(msgs, srcV[e], busV[edge.src],
-                "`src₊Vbase` of $(_cdescr(nw, EIndex(e)))",
+                "src₊Vbase of $(_cdescr(nw, EIndex(e)))",
                 "its bus $(_cdescr(nw, VIndex(edge.src)))",
                 "implies an unintended transformer ratio and wrong SI observables")
             _check_matching_base!(msgs, dstV[e], busV[edge.dst],
-                "`dst₊Vbase` of $(_cdescr(nw, EIndex(e)))",
+                "dst₊Vbase of $(_cdescr(nw, EIndex(e)))",
                 "its bus $(_cdescr(nw, VIndex(edge.dst)))",
                 "implies an unintended transformer ratio and wrong SI observables")
         end
@@ -117,10 +133,9 @@ function check_base_consistency(s::NWState; check=:error)
 
     isempty(msgs) && return nothing
     str = "The per-unit bases of this network are inconsistent:\n" * join(msgs, "\n") * "\n\
-           Bases are copied into the components at *construction* time: set the global ones \
-           with `set_Sbase!`/`set_ωbase!` before building, or explicitly via `SystemBase(…)`, \
-           and the per-bus voltage base via `MTKBus(…; Vbase)`/`compile_bus(…; Vbase)`. \
-           Pass `check=:warn` or `check=:none` to `initialize_from_pf` to bypass this check."
+           The voltage base of a bus is set where the bus is built, with \
+           compile_bus(…; Vbase). Pass check=:warn or check=:none to initialize_from_pf or \
+           solve_powerflow to bypass this check."
     check === :error ? error(str) : @warn str
     nothing
 end
@@ -140,7 +155,7 @@ function _check_uniform_base!(msgs, nw, sym, consequence, idxs, vals)
             "$v on $(_cdescrs(nw, gidxs))"
         end
     end
-    push!(msgs, " - `$sym` differs across the network ($consequence): " * join(parts, ", "))
+    push!(msgs, " - $sym differs across the network ($consequence): " * join(parts, ", "))
 end
 function _check_matching_base!(msgs, a, b, adescr, bdescr, consequence)
     (isnothing(a) || isnothing(b) || a == b) && return msgs
@@ -151,3 +166,15 @@ function _cdescrs(nw, idxs; max=8)
     shown = join((_cdescr(nw, idx) for idx in Iterators.take(idxs, max)), ", ")
     length(idxs) > max ? shown * " and $(length(idxs) - max) more" : shown
 end
+
+# the MTKBus system a vertex was compiled from, nothing if it was not built from one
+function bus_system(vm)
+    sys = has_metadata(vm, :odesystem) ? get_metadata(vm, :odesystem) : nothing
+    if isnothing(sys) || !(:busbar in getname.(get_systems(sys)))
+        nothing
+    else
+        sys
+    end
+end
+
+injector_names(bus) = [getname(s) for s in get_systems(bus) if isinjectormodel(s)]

@@ -113,19 +113,21 @@ Algebraic slack bus that enforces constant real and imaginary voltage components
 
 $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
 """
-@mtkmodel SlackAlgebraic begin
-    @components begin
-        busbar = BusBase()
-        systembase = SystemBase()
-    end
-    @parameters begin
+@component function SlackAlgebraic(; name, defaults...)
+    @named busbar = BusBase()
+    @named systembase = SystemBase()
+    params = @parameters begin
         u_set_r=1, [description="bus d-voltage setpoint"]
         u_set_i=0, [description="bus q-voltage setpoint"]
     end
-    @equations begin
+    eqs = [
         busbar.u_r ~ u_set_r
         busbar.u_i ~ u_set_i
-    end
+    ]
+    sys = System(eqs, t, [], params; systems=[busbar, systembase], name)
+    sys = PowerDynamics.declare_angle_reference(sys)
+    sys = PowerDynamics.declare_voltage_reference(sys)
+    set_mtk_defaults(sys, defaults)
 end
 
 """
@@ -135,7 +137,7 @@ Slack bus with differential voltage states, holding voltage constant via zero de
 
 $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
 """
-function SlackDifferential(; name=:slackdiff, u_init_r=1, u_init_i=0, defaults...)
+@component function SlackDifferential(; name=:slackdiff, u_init_r=1, u_init_i=0, defaults...)
     @named busbar = BusBase()
     @named systembase = SystemBase()
     params = @parameters begin
@@ -158,26 +160,30 @@ Slack bus with a dynamic voltage angle driven by a configurable (possibly time-v
 
 $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
 """
-@mtkmodel VariableFrequencySlack begin
-    @components begin
-        busbar = BusBase()
-        systembase = SystemBase()
-    end
-    @parameters begin
+@component function VariableFrequencySlack(; name, defaults...)
+    @named busbar = BusBase()
+    @named systembase = SystemBase()
+    params = @parameters begin
         V, [guess=1, description="bus voltage magnitude"]
         ω = 1, [description="slack frequency in pu (base ωbase)"]
         ωbase, [bound_to = :systembase₊ωbase, description="System frequency base [rad/s]"]
         ωframe, [bound_to = :systembase₊ωframe, description="Global dq frame speed [pu]"]
     end
-    @variables begin
+    vars = @variables begin
         δ(t), [guess=0, description="voltage angle"]
     end
-    @equations begin
+    eqs = [
         # δ is measured against the global dq frame, hence ωframe (not a setpoint)
         Dt(δ) ~ ωbase*(ω - ωframe)
         busbar.u_r ~ V * cos(δ)
         busbar.u_i ~ V * sin(δ)
-    end
+    ]
+    sys = System(eqs, t, vars, params; systems=[busbar, systembase], name)
+    # Its angle drifts with the frequency, so it is no true angle reference. It still takes up
+    # the power balance and holds the voltage, so as powerflow model it works like a slack.
+    sys = PowerDynamics.declare_angle_reference(sys)
+    sys = PowerDynamics.declare_voltage_reference(sys)
+    set_mtk_defaults(sys, defaults)
 end
 
 ####

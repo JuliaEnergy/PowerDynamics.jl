@@ -172,7 +172,7 @@ It contains both a lag limiter and an integrator limiter to test saturation beha
 end
 
 function build_test_network(config=get_saturation_config(); min=-0.5, max=1.0)
-    hub_vertex = pfSlack(; u_r=0, u_i=0, name=:slack_hub)
+    hub_vertex = compile_bus(Library.UrUiConstraint(; u_r=0, u_i=0, name=:slack); name=:slack_hub)
 
     sat_vertex = with(SaturationConfiguration => config) do
         @named injector = SaturationTestInjector(; min, max)

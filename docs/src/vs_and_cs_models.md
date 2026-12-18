@@ -310,16 +310,23 @@ Now we model the same system using loopback connections. Note how we use `curren
 @named gen = SauerPaiMachine(; genp...)
 @named genAbus = compile_bus(MTKBus(gen); current_source=true)
 ```
-Make sure to also compile the powerflow model as a current source.
+As powerflow model it gets a slack:
 ```@example modelborders
-set_pfmodel!(genAbus, pfSlack(V=1; current_source=true))
+set_pfmodel!(genAbus, pfSlack(V=1))
 nothing #hide
 ```
+
+!!! note "Powerflow specs follow the bus"
+    `pfSlack`, `pfPV` and `pfPQ` return a [`PowerflowSpec`](@ref), which declares how the bus
+    behaves in the powerflow but is no model yet. The powerflow builds the model from it in the
+    same form as the dynamic bus, here as a current source. An explicit powerflow model is used
+    as it is, so it has to be compiled the same way as the bus, e.g. with
+    `compile_bus(...; current_source=true)`.
 
 Similarly for Gen B, this time with a PQ model:
 ```@example modelborders
 @named genBbus = compile_bus(MTKBus(gen); current_source=true)
-set_pfmodel!(genBbus, pfPQ(P=0.45, Q=0.1; current_source=true))
+set_pfmodel!(genBbus, pfPQ(P=0.45, Q=0.1))
 nothing #hide
 ```
 Lastly, we define the junction bus and the two loopback connections:
