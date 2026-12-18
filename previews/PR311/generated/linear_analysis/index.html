@@ -209,9 +209,7 @@ end</code></pre><h2 id="Network-Assembly-and-Initialization"><a class="docs-head
     [loop1, loop2, loop3, loop4, line12, line23, line31, line34]; warn_order=false)
 
 pfs = solve_powerflow(nw)
-s0 = initialize_from_pf!(nw; pfs)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Powerflow models: 4 components are the same model, 8 are replaced as a whole, 4 buses injector by injector.
-  4 of the buses replaced as a whole share some but not all injector names with their powerflow model: l12, l23, l31, l34
-<span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
+s0 = initialize_from_pf!(nw; pfs)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span><span class="sgr32">✓</span> residual 1.6e-8 &gt; 1e-10, but within tol after Jacobian scaling
 <span class="sgr1">Initialize VIndex(3) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(4) </span><span class="sgr32">✓</span> residual 1.1e-8 &gt; 1e-10, but within tol after Jacobian scaling
@@ -552,13 +550,11 @@ end</code></pre></div></details><img src="e6a4471b.png" alt="Example block outpu
     VIndex(5, :droop₊vsrc₊VC_KP) =&gt; 3.0*s0.v[:gfm_bus, :droop₊vsrc₊VC_KP],
     VIndex(5, :droop₊vsrc₊VC_KI) =&gt; 3.0*s0.v[:gfm_bus, :droop₊vsrc₊VC_KI]
 )
-s0_tuned = initialize_from_pf(nw; pfs, default_overrides)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Powerflow models: 4 components are the same model, 8 are replaced as a whole, 4 buses injector by injector.
-  4 of the buses replaced as a whole share some but not all injector names with their powerflow model: l12, l23, l31, l34
-<span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
+s0_tuned = initialize_from_pf(nw; pfs, default_overrides)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span><span class="sgr32">✓</span> residual 1.6e-8 &gt; 1e-10, but within tol after Jacobian scaling
 <span class="sgr1">Initialize VIndex(3) </span><span class="sgr32">✓</span> residual 7e-13 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(4) </span><span class="sgr32">✓</span> residual 1.1e-8 &gt; 1e-10, but within tol after Jacobian scaling
-<span class="sgr1">Initialize VIndex(5) </span><span class="sgr32">✓</span> residual 1.8e-9 &gt; 1e-10, but within tol after Jacobian scaling
+<span class="sgr1">Initialize VIndex(5) </span><span class="sgr32">✓</span> residual 2.2e-12 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(6) </span><span class="sgr32">✓</span> residual 2.1e-8 &gt; 1e-10, but within tol after Jacobian scaling
 <span class="sgr1">Initialize VIndex(7) </span><span class="sgr32">✓</span> residual 7.3e-14 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(8) </span><span class="sgr32">✓</span> residual 1.4e-8 &gt; 1e-10, but within tol after Jacobian scaling
@@ -570,7 +566,7 @@ s0_tuned = initialize_from_pf(nw; pfs, default_overrides)</code></pre><pre class
 <span class="sgr1">Initialize EIndex(6) </span><span class="sgr32">✓</span> residual 7.3e-15 &lt; 1e-10
 <span class="sgr1">Initialize EIndex(7) </span><span class="sgr32">✓</span> residual 1.5e-13 &lt; 1e-10
 <span class="sgr1">Initialize EIndex(8) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
-Initialized network with residual 3.377233003329114e-6, within tol 1.0e-10 after Jacobian row scaling (1.1839911408089343e-13).</code></pre><p>We can plot the new eigenvalues together with the old ones to see the effect of our tuning:</p><details class="admonition is-details">
+Initialized network with residual 2.7165312701208234e-8, within tol 1.0e-10 after Jacobian row scaling (5.485250381706784e-16).</code></pre><p>We can plot the new eigenvalues together with the old ones to see the effect of our tuning:</p><details class="admonition is-details">
 <summary class="admonition-header">Plotting code: Pole Map (Tuned)</summary>
 <div class="admonition-body"><pre><code class="language-julia hljs">fig = let
     fig = Figure(size=(600,400))
@@ -612,4 +608,4 @@ Clearing Short Circuit at Bus 1 at t=0.2s
     end
     axislegend(ax2; position=:rb)
     fig
-end</code></pre></div></details><img src="740ccdf1.png" alt="Example block output" width="600" height="450"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part4/">« IEEE39 Part IV: Parameter Tuning</a><a class="docs-footer-nextpage" href="../emt_toymodel/">EMT Toymodel »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 11:24">Friday 18 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end</code></pre></div></details><img src="740ccdf1.png" alt="Example block output" width="600" height="450"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part4/">« IEEE39 Part IV: Parameter Tuning</a><a class="docs-footer-nextpage" href="../emt_toymodel/">EMT Toymodel »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 13:47">Friday 18 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
