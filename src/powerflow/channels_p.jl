@@ -103,6 +103,7 @@ end
 
 spec_model(ch::Refδ; name) = RefδModel(; name, ch.δ)
 explicit_power(::Refδ) = false
+fixes_angle(::Refδ) = true
 
 @cached_component function RefδModel(; name)
     params = @parameters δ [description="Angle of the bus [rad]"]

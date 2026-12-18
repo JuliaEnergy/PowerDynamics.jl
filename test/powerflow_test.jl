@@ -198,26 +198,35 @@ end
 end
 
 @testset "mixed with explicit powerflow models" begin
-    # a slack of one's own, which the lowering does not see
+    # a slack of one's own, which the lowering only sees when it is marked
     function own_slack(; name)
         @named terminal = Terminal()
         params = @parameters V=1.02 δ=0
         eqs = [terminal.u_r ~ V*cos(δ), terminal.u_i ~ V*sin(δ)]
         System(eqs, t, [], params; name, systems=[terminal])
     end
-    slackbus() = compile_bus(MTKBus(own_slack(; name=:own)); vidx=1, name=:bus1)
-    hand = Network([slackbus(), plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
-    @test_logs (:warn, r"No unit fixes the angle") powerflow_model(hand)
-    pfnw = @test_logs powerflow_model(hand; external_angle_ref=true)
-    @test !(:δctrl₊δ in psym(pfnw[VIndex(2)]))
-    pfs = solve_powerflow(hand; pfnw, verbose=false)
-    @test voltages(pfs) ≈ voltages(collapsed()) atol=1e-10
+    grid(slackbus) = Network([slackbus, plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    unmarked = compile_bus(MTKBus(own_slack(; name=:own)); vidx=1, name=:bus1)
+    @test_throws "declare_angle_reference" powerflow_model(grid(unmarked))
+    @test_throws "neither an injector nor a bus model" declare_angle_reference(Terminal(; name=:t))
+
+    # marked as injector, or as a whole vertex
+    slackbus() = compile_bus(MTKBus(declare_angle_reference(own_slack(; name=:own))); vidx=1, name=:bus1)
+    vertex = declare_angle_reference!(compile_bus(MTKBus(own_slack(; name=:own)); vidx=1, name=:bus1))
+    for hand in (grid(slackbus()), grid(vertex))
+        pfnw = @test_logs powerflow_model(hand)
+        @test !(:δctrl₊δ in psym(pfnw[VIndex(2)]))
+        # the mark is copied into the powerflow network
+        @test_logs powerflow_model(pfnw)
+        pfs = solve_powerflow(hand; pfnw, verbose=false)
+        @test voltages(pfs) ≈ voltages(collapsed()) atol=1e-10
+    end
 
     # hubs whose equations are their own powerflow model, a voltage group on the hub between them
     loadhub = compile_bus(MTKBus(PQConstraint(; P=-0.8, Q=-0.2, name=:load)); vidx=3, name=:hub3)
     hubs = [slackbus(), compile_bus(MTKBus(); vidx=2, name=:hub2), loadhub]
     nw = hub_network([2 => pfPV(P=0.2, V=1.01), 2 => pfPV(P=0.3, V=1.01)]; hubs)
-    pfs = solve_powerflow(nw; external_angle_ref=true, verbose=false)
+    pfs = solve_powerflow(nw; verbose=false)
     @test voltages(pfs) ≈ voltages(collapsed()) atol=1e-10
 end
 
@@ -229,6 +238,7 @@ end
     variable = compile_bus(VariableFrequencySlack(; name=:slack); vidx=1, V=1)
     for slackbus in (algebraic, injector, variable)
         @test PowerDynamics.fixes_angle(slackbus)
+        @test PowerDynamics.fixes_voltage(slackbus)
         nw = grid(slackbus)
         @test_logs powerflow_model(nw)
         pfs = solve_powerflow(nw; verbose=false)
@@ -249,7 +259,7 @@ end
     # its voltage is free in the powerflow, so it does not count
     differential = compile_bus(SlackDifferential(; name=:slack); vidx=1)
     @test !PowerDynamics.fixes_angle(differential)
-    @test_logs (:warn, r"No unit fixes the angle") (:warn, r"SlackDifferential") powerflow_model(grid(differential))
+    @test_logs (:warn, r"SlackDifferential") @test_throws "Nothing fixes the angle" powerflow_model(grid(differential))
     @test !PowerDynamics.fixes_angle(plain_bus(1, pfSlack(V=1)))
 
     second = compile_bus(SlackAlgebraic(; name=:slack); vidx=3)
@@ -260,6 +270,51 @@ end
     nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01, δ=0)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
     pfnw = @test_logs (:warn, r"has a slack") powerflow_model(nw)
     @test !(:δctrl₊δ in psym(pfnw[VIndex(2)]))
+end
+
+@testset "models which hold the voltage of their bus, layout $layout" for layout in LAYOUTS
+    # a unit next to a slack injector only injects its Q
+    slack = VδConstraint(; V=1.02, δ=0, name=:slack)
+    nw, units = build(layout, [[:slack => slack, :gen => pfPV(P=0.2, V=1.05)],
+                               [:g2 => pfPV(P=0.3, V=1.01)],
+                               [:load => pfPQ(P=-0.8, Q=-0.2)]])
+    pfnw = @test_logs powerflow_model(nw)
+    @test !hasparam(pfnw, at(units[:gen], :V))
+    pfs = solve_powerflow(nw; pfnw, verbose=false)
+    @test injection(pfs, units[:gen]) ≈ 0.2
+    @test abs(voltages(pfs, 1:1)[1]) ≈ 1.02
+
+    # two references of the voltage on one bus
+    nw, _ = build(layout, [[:slack => slack, :ref => PowerflowSpec(HoldP(; P=0), RefV(; V=1))],
+                           [], [:load => pfPQ(P=-0.8, Q=-0.2)]])
+    @test_throws "all fix the voltage of the same bus" powerflow_model(nw)
+end
+
+@testset "a unit regulates the voltage of a slack bus" begin
+    # the slack holds the voltage, the unit only injects its Q
+    algebraic = compile_bus(SlackAlgebraic(; name=:slack); vidx=1)
+    nw = Network([algebraic, plain_bus(2, pfPV(P=0.5, V=1.01, target=VIndex(1))), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = @test_logs powerflow_model(nw)
+    @test !(:vctrl₊V in psym(pfnw[VIndex(1)]))
+    pfs = solve_powerflow(nw; pfnw, verbose=false)
+    @test pfs.v[2, :busbar₊Q] ≈ 0 atol=1e-10
+
+    # a model of one's own which holds the voltage only counts when it is marked
+    function own_pv(; name)
+        @named terminal = Terminal()
+        params = @parameters P=0.4 V=1.03
+        eqs = [P ~ terminal.u_r*terminal.i_r + terminal.u_i*terminal.i_i,
+               V^2 ~ terminal.u_r^2 + terminal.u_i^2]
+        System(eqs, t, [], params; name, systems=[terminal])
+    end
+    pvbus() = compile_bus(MTKBus(own_pv(; name=:pv)); vidx=2, name=:bus2)
+    grid(pv) = Network([plain_bus(1, pfSlack(V=1.02)), pv, plain_bus(3, pfPV(P=-0.8, V=1.0, target=VIndex(2)))], triangle())
+    pfnw = powerflow_model(grid(pvbus()))
+    @test :vctrl₊V in psym(pfnw[VIndex(2)])
+    pfnw = powerflow_model(grid(declare_voltage_reference!(pvbus())))
+    @test !(:vctrl₊V in psym(pfnw[VIndex(2)]))
+    pfs = solve_powerflow(grid(declare_voltage_reference!(pvbus())); verbose=false)
+    @test pfs.v[2, :busbar₊u_mag] ≈ 1.03
 end
 
 @testset "a powerflow network solves again as it is" begin

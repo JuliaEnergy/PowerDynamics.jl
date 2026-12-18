@@ -12,7 +12,8 @@
          terminal.u_i ~ V*sin(δ)]
     end
     sys = System(eqs, t, [], params; name, systems=[terminal])
-    setmetadata(sys, AngleReference, true)
+    sys = PowerDynamics.declare_angle_reference(sys)
+    PowerDynamics.declare_voltage_reference(sys)
 end
 
 @cached_component function UrUiConstraint(; name)
@@ -26,7 +27,8 @@ end
         terminal.u_i ~ u_i
     ]
     sys = System(eqs, t, [], params; name, systems=[terminal])
-    setmetadata(sys, AngleReference, true)
+    sys = PowerDynamics.declare_angle_reference(sys)
+    PowerDynamics.declare_voltage_reference(sys)
 end
 
 @cached_component function PVConstraint(; name)
@@ -39,7 +41,8 @@ end
         P ~ terminal.u_r*terminal.i_r + terminal.u_i*terminal.i_i
         V^2 ~ terminal.u_r^2 + terminal.u_i^2
     ]
-    System(eqs, t, [], params; name, systems=[terminal])
+    sys = System(eqs, t, [], params; name, systems=[terminal])
+    PowerDynamics.declare_voltage_reference(sys)
 end
 
 @cached_component function PQConstraint(; name)

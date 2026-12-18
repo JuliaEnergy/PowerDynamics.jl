@@ -51,6 +51,10 @@ include("powerflow/powerflow.jl")
 export PowerflowSpec, pfSlack, pfPV, pfPQ
 include("powerflow/specs.jl")
 
+export declare_angle_reference!, declare_angle_reference
+export declare_voltage_reference!, declare_voltage_reference
+include("powerflow/references.jl")
+
 include("powerflow/lowering.jl")
 
 include("powerflow/compile.jl")

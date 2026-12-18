@@ -23,6 +23,7 @@ function spec_model(ctrl::δControl; name)
     setmetadata(model, ComponentPostprocessing, attach)
 end
 control_ties(::δControl, model, busbar) = [model.u_r ~ busbar.u_r, model.u_i ~ busbar.u_i]
+fixes_angle(::δControl) = true
 
 # ΔP holds the angle of the bus at δ. The members read ΔP, so it has to stay a state.
 @cached_component function δControlModel(; name)
@@ -119,6 +120,7 @@ function spec_model(ctrl::VControl; name)
     setmetadata(model, ComponentPostprocessing, attach)
 end
 control_ties(::VControl, model, busbar) = [model.umag ~ busbar.u_mag]
+fixes_voltage(::VControl) = true
 
 # ΔQ holds the voltage at V unless the group is limited. The members read ΔQ, so it has to stay
 # a state.

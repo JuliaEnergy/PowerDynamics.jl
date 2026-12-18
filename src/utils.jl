@@ -166,9 +166,6 @@ function ref_source_file(f, line)
     doctext
 end
 
-# metadata key of a model which fixes the angle of its bus, like a slack, see `fixes_angle`
-struct AngleReference end
-
 """
     system_constructor(sys::System)
 

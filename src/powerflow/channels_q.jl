@@ -189,11 +189,13 @@ end
 
 spec_model(ch::RefV; name) = RefVModel(; name, ch.V)
 explicit_power(::RefV) = false
+fixes_voltage(::RefV) = true
 
 @cached_component function RefVModel(; name)
     params = @parameters V [description="Voltage magnitude of the bus [pu]"]
     vars = @variables umag(t)
-    System([0 ~ V - umag], t, vars, params; name)
+    sys = System([0 ~ V - umag], t, vars, params; name)
+    setmetadata(sys, VoltageReference, true)
 end
 
 """

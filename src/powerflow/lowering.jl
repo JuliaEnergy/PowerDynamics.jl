@@ -32,17 +32,17 @@ function extract_recipes(nw)
 end
 
 """
-    lower_specs(nw::Network, recipes; external_angle_ref=false, warn=true) -> Vector
+    lower_specs(nw::Network, recipes; warn=true) -> Vector
 
 The recipes of the vertices of `nw` with their specs lowered: a shared channel is a member
 which knows the control it reads from (`PGroupMember`, `QGroupMember`) or it is not shared any
 more, and every control sits on its bus and knows its members. Each recipe can then be built on
 its own.
 
-If no spec fixes the angle, neither a `Refδ` nor a unit with `δ`, it warns, unless
-`external_angle_ref` says that a model of your own does. `warn=false` silences all warnings.
+It errors if nothing fixes the angle, see [`declare_angle_reference!`](@ref). `warn=false`
+silences all warnings.
 """
-function lower_specs(nw::Network, recipes; external_angle_ref=false, warn=true, maxrounds=10)
+function lower_specs(nw::Network, recipes; warn=true, maxrounds=10)
     for round in 1:maxrounds+1
         passes = collect_lowering_passes(recipes)
         if isempty(passes)
@@ -55,35 +55,13 @@ function lower_specs(nw::Network, recipes; external_angle_ref=false, warn=true, 
         end
     end
 
-    check_references(nw, recipes; external_angle_ref, warn)
+    check_references(nw, recipes; warn)
     recipes
 end
 
 # The references are no group and need no pass, but the network should have the right number
 # of them: one angle reference, and at most one voltage reference per bus.
-function check_references(nw, recipes; external_angle_ref, warn)
-    units = network_units(recipes)
-    unitidx = first.(units)
-
-    refs = unitidx[findall(((_, inj),) -> inj.p isa Refδ, units)]
-    explicit = explicit_slacks(nw, recipes)
-    angles = [refs; explicit]
-    slacks = [ctrl for recipe in recipes for (_, ctrl) in recipe.controls if ctrl isa δControl]
-    if warn && length(angles) > 1
-        @warn "The network has $(length(angles)) angle references $(join(angles, ", ")), usually there is one."
-    elseif warn && isempty(angles) && isempty(slacks) && !external_angle_ref
-        @warn "No unit fixes the angle: the network has no pfSlack and no unit declares δ. Declare δ on one PV unit for a distributed slack, add a pfSlack, or pass external_angle_ref=true if a model of your own fixes the angle."
-    end
-
-    voltages = findall(((_, inj),) -> inj.q isa RefV, units)
-    vbus = [_cluster_hub(nw.im, first(units[k])) for k in voltages]
-    for bus in unique(vbus)
-        onbus = voltages[vbus .== bus]
-        if length(onbus) > 1
-            error("Units $(join(unitidx[onbus], ", ")) all fix the voltage of the same bus.")
-        end
-    end
-
+function check_references(nw, recipes; warn)
     # never a valid powerflow model, so this warns even with warn=false
     for i in eachindex(recipes)
         base = something(recipes[i].base, nw.im.vertexm[i])
@@ -93,32 +71,64 @@ function check_references(nw, recipes; external_angle_ref, warn)
                    voltage is free in the powerflow. Give it a pfSlack as powerflow model."
         end
     end
+
+    angles = references(fixes_angle, nw, recipes)
+    if isempty(angles)
+        error("Nothing fixes the angle in the powerflow: the network has no slack and no unit \
+               declares δ. Add a pfSlack, or declare δ on one PV unit for a distributed slack. \
+               A model of your own which fixes the angle has to be marked with \
+               declare_angle_reference or declare_angle_reference!.")
+    elseif warn && length(angles) > 1
+        @warn "The network has $(length(angles)) angle references $(join(angles, ", ")), usually there is one."
+    end
+
+    voltages = references(fixes_voltage, nw, recipes)
+    vbus = [_cluster_hub(nw.im, u) for u in voltages]
+    for bus in unique(vbus)
+        onbus = voltages[vbus .== bus]
+        if length(onbus) > 1
+            error("$(join(onbus, ", ")) all fix the voltage of the same bus $(VIndex(bus)).")
+        end
+    end
 end
 
-# The vertices whose powerflow model fixes the angle (`AngleReference` metadata), or has such a
-# model among its injector replacements
-function explicit_slacks(nw, recipes)
+####
+#### References
+####
+
+# Everything in the recipes which fixes the angle or voltage (`trait`): the units and controls
+# it holds, and the vertices whose models do it by themselves.
+function references(trait, nw, recipes)
     found = VIndex[]
+    for (u, inj) in network_units(recipes)
+        trait(inj) && push!(found, u)
+    end
+    for (i, recipe) in pairs(recipes), (name, ctrl) in recipe.controls
+        trait(ctrl) && push!(found, VIndex(i, name))
+    end
     for (i, recipe) in pairs(recipes)
-        base = isnothing(recipe.base) ? nw.im.vertexm[i] : recipe.base
-        if isempty(recipe.replacements)
-            fixes = fixes_angle(base)
-        else # some injector are replaced
-            # check each injector, either the replaced or non-replaced
-            replaced_names = first.(recipe.replacements)
-            kept = [sys for sys in get_systems(bus_system(base)) if getname(sys) ∉ replaced_names]
-            replacements = last.(recipe.replacements)
-            fixes = any(fixes_angle, vcat(kept, replacements))
-        end
-        fixes && push!(found, VIndex(i))
+        models_fix(trait, recipe, nw.im.vertexm[i]) && push!(found, VIndex(i))
     end
     found
 end
-# whether the model or one of its subsystems carries the AngleReference metadata
-fixes_angle(_) = false
-fixes_angle(vm::VertexModel) = has_metadata(vm, :odesystem) && fixes_angle(get_metadata(vm, :odesystem))
-function fixes_angle(sys::System)
-    ModelingToolkitBase.getmetadata(sys, AngleReference, false) || any(fixes_angle, get_systems(sys))
+
+# Whether the models of a recipe fix the angle or voltage of their bus. A spec is no model, it
+# counts as a unit.
+function models_fix(trait, recipe, vm)
+    base = something(recipe.base, vm)
+    if base isa PowerflowSpec
+        false
+    elseif isempty(recipe.replacements)
+        trait(base)
+    else
+        # the vertex and its bus system as a whole, else the injectors which stay or come in
+        marker = reference_marker(trait)
+        sys = bus_system(base)
+        replaced = first.(recipe.replacements)
+        kept = [s for s in get_systems(sys) if getname(s) ∉ replaced]
+        models = [inj for inj in last.(recipe.replacements) if inj isa System]
+        marked(base, marker) || marked(sys, marker) || any(trait, [kept; models])
+    end
 end
 
 # the pass a channel or control needs before it can be compiled, nothing if it compiles as it is
@@ -149,7 +159,8 @@ function slack_groups(nw, recipes; warn)
     unitidx = first.(units)
     unitbus = [_cluster_hub(nw.im, u) for (u, _) in units]
 
-    hasref = any(ch -> ch isa Refδ, channels) || !isempty(explicit_slacks(nw, recipes))
+    hasmodel = any(i -> models_fix(fixes_angle, recipes[i], nw.im.vertexm[i]), eachindex(recipes))
+    hasref = any(fixes_angle, channels) || hasmodel
     declared = findall(ch -> ch isa Sharedδ && !isnothing(ch.δ), channels)
     grouped = if hasref
         if warn && !isempty(declared)
@@ -203,12 +214,15 @@ end
 # A group is keyed by the bus it holds: a SharedV by the hub of its target, a RefV by its own hub.
 function voltage_groups(nw, recipes; warn)
     allunits = network_units(recipes)
-    # only SharedV and RefV participate in groups
-    units = filter(unit -> unit.second.q isa Union{SharedV,RefV}, allunits)
+    # only SharedV and references participate in groups
+    units = filter(unit -> unit.second.q isa SharedV || fixes_voltage(unit.second), allunits)
     held = [held_bus(nw, u, inj.q; warn) for (u, inj) in units]
+    # the buses whose voltage a model holds by itself
+    bymodel = Set(_cluster_hub(nw.im, i) for i in eachindex(recipes)
+                  if models_fix(fixes_voltage, recipes[i], nw.im.vertexm[i]))
     for bus in unique(held)
         ingroup = findall(==(bus), held)
-        recipes = voltage_group(nw, recipes, bus, units[ingroup]; warn)
+        recipes = voltage_group(nw, recipes, bus, units[ingroup]; held_by_model=bus in bymodel, warn)
     end
     recipes
 end
@@ -216,7 +230,7 @@ end
 # the hub whose voltage the SharedV or RefV of unit `u` holds
 function held_bus(nw, u, ch; warn)
     own = _cluster_hub(nw.im, u)
-    if ch isa RefV || (ch isa SharedV && ch.target == :self)
+    if fixes_voltage(ch) || (ch isa SharedV && ch.target == :self)
         own
     elseif ch.target == :hvside
         # the one bus next to its own, outside its cluster
@@ -257,18 +271,20 @@ function held_bus(nw, u, ch; warn)
     end
 end
 
-# The units which hold one bus. With a RefV on the bus the SharedV just inject their Q. Otherwise
-# the SharedV become members of the group :vctrl on the bus, unless a single unit holds its own
-# bus, which it does itself.
-function voltage_group(nw, recipes, bus, units; warn)
+# The units which hold one bus. With a reference on the bus, a RefV or a model which holds the
+# voltage by itself, the SharedV just inject their Q. Otherwise the SharedV become members of
+# the group :vctrl on the bus, unless a single unit holds its own bus, which it does itself.
+function voltage_group(nw, recipes, bus, units; held_by_model, warn)
     channels = [inj.q for (_, inj) in units]
     unitidx = first.(units)
-    hasref = any(ch -> ch isa RefV, channels)
+    refch = findfirst(fixes_voltage, channels)
+    hasref = !isnothing(refch) || held_by_model
     sharing = findall(ch -> ch isa SharedV, channels)
-    # different voltages on one bus only change where the setpoint starts
-    if warn && !allequal(ch.V for ch in channels)
+    # different voltages on one bus only change where the setpoint starts, a model which holds
+    # the bus ignores them all
+    if warn && !held_by_model && !allequal(ch.V for ch in channels)
         setpoints = [ch.V for ch in channels]
-        held = hasref ? channels[findfirst(ch -> ch isa RefV, channels)].V : channels[first(sharing)].V
+        held = isnothing(refch) ? channels[first(sharing)].V : channels[refch].V
         @warn "Units $(join(unitidx, ", ")) hold the same bus but declare different voltages $setpoints. \
                The bus is held at $held, the setpoint in the powerflow state changes it."
     end

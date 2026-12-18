@@ -62,7 +62,7 @@ function Base.showerror(io::IO, e::PFSwitchingError)
 end
 
 """
-    powerflow_model(nw::Network; external_angle_ref=false, warn=true, sparse=nothing) -> Network
+    powerflow_model(nw::Network; warn=true, sparse=nothing) -> Network
 
 The powerflow network of `nw`. It is just another NetworkDynamics `Network` on
 the same graph, derived from the dynamic one: dynamic models are replaced by
@@ -91,20 +91,21 @@ Any model with the same interface is a valid replacement. The common ones come a
 [`pfPQ`](@ref), [`pfPV`](@ref) and [`pfSlack`](@ref), which also bring things like reactive
 limits, see [`PowerflowSpec`](@ref).
 
+The network needs one angle reference. A model of your own which fixes the angle has to be
+marked, see [`declare_angle_reference!`](@ref).
+
 ## Keyword Arguments
-- `external_angle_ref=false`: set to `true` if a model of your own fixes the angle. Otherwise a
-  network in which no preset fixes the angle warns.
 - `warn=true`: `false` silences all warnings
 - `sparse=nothing`: whether the network gets a sparse jacobian prototype, with one present
   [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) picks a sparse-aware solver.
   `nothing` means auto: true for more than 50 buses false otherwise.
 """
-function powerflow_model(nw::Network; external_angle_ref=false, warn=true, sparse=nothing)
+function powerflow_model(nw::Network; warn=true, sparse=nothing)
     sparse = isnothing(sparse) ? nv(nw) > 50 : sparse
 
     check_init_style(nw)
     recipes = extract_recipes(nw)
-    recipes = lower_specs(nw, recipes; external_angle_ref, warn)
+    recipes = lower_specs(nw, recipes; warn)
     vfs = map(eachindex(recipes)) do i
         # a satellite sits on a loopback edge, so it has to output current
         build_pfmodel(recipes[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)

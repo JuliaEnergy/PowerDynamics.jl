@@ -5,7 +5,7 @@
         pfnw=powerflow_model(nw; sparse),
         pfs0=NWState(pfnw; guess=:states),
         tol=1e-8, maxswitch=100,
-        verbose=true, check=:error, warn=true, external_angle_ref=false,
+        verbose=true, check=:error, warn=true,
         alg=nothing,
         kwargs...,
     )
@@ -39,7 +39,6 @@ for their limits.
   `:none`
 - `verbose`: print the applied proposals of every round and the solution
 - `warn`: `false` silences the warnings of building `pfnw` and of the solve
-- `external_angle_ref`: see [`powerflow_model`](@ref)
 - `alg`: nonlinear solver algorithm, if `nothing` [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) chooses
 - `sparse`: passed to [`powerflow_model`](@ref) for the default `pfnw`, a given `pfnw` keeps
   its jacobian prototype or the lack of one
@@ -47,8 +46,8 @@ for their limits.
 """
 function solve_powerflow(
     nw;
-    warn=true, external_angle_ref=false, sparse=nothing, # read below
-    pfnw=powerflow_model(nw; external_angle_ref, warn, sparse),
+    warn=true, sparse=nothing, # read below
+    pfnw=powerflow_model(nw; warn, sparse),
     pfs0=nothing,
     tol=1e-8, maxswitch=100,
     verbose=true, check=:error,

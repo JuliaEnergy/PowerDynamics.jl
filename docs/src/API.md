@@ -96,6 +96,10 @@ has_pfmodel
 get_pfmodel
 set_pfmodel!
 delete_pfmodel!
+declare_angle_reference!
+declare_angle_reference
+declare_voltage_reference!
+declare_voltage_reference
 ```
 
 ## Power Flow & Initialization

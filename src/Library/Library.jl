@@ -1,6 +1,6 @@
 module Library
 
-using ..PowerDynamics: PowerDynamics, Terminal, BusBase, SystemBase, Ibase, AngleReference
+using ..PowerDynamics: PowerDynamics, Terminal, BusBase, SystemBase, Ibase
 using NetworkDynamics: NetworkDynamics, ComponentCondition, ComponentAffect,
                        VertexModel, VIndex, EIndex, NWState,
                        VectorContinuousComponentCallback, DiscreteComponentCallback, ComponentPostprocessing,
@@ -125,7 +125,8 @@ $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
         busbar.u_i ~ u_set_i
     ]
     sys = System(eqs, t, [], params; systems=[busbar, systembase], name)
-    sys = setmetadata(sys, AngleReference, true)
+    sys = PowerDynamics.declare_angle_reference(sys)
+    sys = PowerDynamics.declare_voltage_reference(sys)
     set_mtk_defaults(sys, defaults)
 end
 
@@ -180,7 +181,8 @@ $(PowerDynamics.ref_source_file(@__FILE__, @__LINE__))
     sys = System(eqs, t, vars, params; systems=[busbar, systembase], name)
     # Its angle drifts with the frequency, so it is no true angle reference. It still takes up
     # the power balance and holds the voltage, so as powerflow model it works like a slack.
-    sys = setmetadata(sys, AngleReference, true)
+    sys = PowerDynamics.declare_angle_reference(sys)
+    sys = PowerDynamics.declare_voltage_reference(sys)
     set_mtk_defaults(sys, defaults)
 end
 
