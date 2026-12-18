@@ -226,8 +226,8 @@ Edge-Aggregation using SequentialAggregator(+)
 1 callback set across 1 vertex and 0 edges</code></pre><h2 id="Initialize"><a class="docs-heading-anchor" href="#Initialize">Initialize</a><a id="Initialize-1"></a><a class="docs-heading-anchor-permalink" href="#Initialize" title="Permalink"></a></h2><p>Watch the verbose output: the formulas fire in order and the run ends with <strong>No free variables!</strong> — the operating point was computed outright, not solved for.</p><pre><code class="language-julia hljs">initialize_from_pf!(nw; verbose=true, subverbose=[VIndex(2)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(1) </span><span class="sgr32">✓</span> residual 0 &lt; 1e-10
 <span class="sgr1">Initialize VIndex(2) </span>
  - Additional defaults:
-   - :busbar₊u_i =  0.10049
    - :busbar₊u_r =  0.99494
+   - :busbar₊u_i =  0.10049
    - :busbar₊i_i = -0.14962
    - :busbar₊i_r = -0.98998
  - InitFormulas set:
@@ -239,10 +239,7 @@ Edge-Aggregation using SequentialAggregator(+)
    - :gen₊avr₊lag_f₊u =  1.0396  (obs) (via gen₊avr₊pi₊y = gen₊avr₊v_f / gen₊avr₊K_e)
    - :gen₊avr₊pi₊x    =  1.0396        (via gen₊avr₊pi₊x = (gen₊avr₊pi₊y - gen₊avr₊pi₊K_p*gen₊avr₊pi₊err) / gen₊avr₊pi₊K_i)
    - :gen₊gov₊P_ref   =  1.01          (via gen₊gov₊P_ref = gen₊gov₊P_m + (-1 + gen₊gov₊ω_in₊u) / gen₊gov₊R)
- - Inject 1 additional constraint for pinned observable :gen₊avr₊lag_f₊u
- - Checked for trivial init conditions:
-   - drop trivial constraint on :gen₊avr₊lag_f₊u
-   - 10 component equations contain no free variable
+ - Drop observable defaults the other defaults determine already: :gen₊avr₊lag_f₊u
  - No free variables! Residual 5.551115123125783e-17
  <span class="sgr32">✓</span> residual 5.6e-17 &lt; 1e-10
 
@@ -262,4 +259,4 @@ let
     ax4 = Axis(fig[4,1]; ylabel=&quot;P [pu]&quot;, xlabel=&quot;t [s]&quot;, title=&quot;mechanical power&quot;)
     lines!(ax4, sol; idxs=VIndex(2, :gen₊gov₊P_m))
     fig
-end</code></pre><img src="8b50c0ab.png" alt="Example block output" width="800" height="700"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../custom_line/">« Custom Transmission Line</a><a class="docs-footer-nextpage" href="../ieee9bus/">IEEE 9-Bus Example »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 18:07">Wednesday 16 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end</code></pre><img src="8b50c0ab.png" alt="Example block output" width="800" height="700"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../custom_line/">« Custom Transmission Line</a><a class="docs-footer-nextpage" href="../ieee9bus/">IEEE 9-Bus Example »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 11:24">Friday 18 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

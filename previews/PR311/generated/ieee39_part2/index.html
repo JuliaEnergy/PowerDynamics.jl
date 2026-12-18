@@ -121,21 +121,45 @@ M_{\mathrm v}\,\frac{\mathrm{d}}{\mathrm{d}t}x_{\mathrm v} = \textcolor{red}{0} 
   ctrld_gen₊machine₊X″_q   = <span class="sgr34"> 0.25</span>
   systembase₊Sbase         = <span class="sgr34"> 100</span>
   systembase₊ωbase         = <span class="sgr34"> 376.99</span>
-  systembase₊ωframe        = <span class="sgr34"> 1</span></code></pre><p>The two free parameters are the reference voltage of the exciter and the power setpoint of the governor. They are not given by hand but computed back from the operating point.</p><div class="admonition is-success" id="Pinning-more-than-the-interface-334d9b1171495ec9"><header class="admonition-header">Pinning more than the interface<a class="admonition-anchor" href="#Pinning-more-than-the-interface-334d9b1171495ec9" title="Permalink"></a></header><div class="admonition-body"><p>In practice it is common to know more about a component than its terminal values. An initialization formula computes an internal value from the interface values, for example the voltage setpoint of a load from the bus voltage. This fixes a symbol that would otherwise be free. <a href="../../advanced_initialization/#Advanced-Component-Initialization">Advanced Component Initialization</a> shows how.</p></div></div><p><a href="../../API/#PowerDynamics.initialize_from_pf"><code>initialize_from_pf</code></a> hands the power flow solution to the dynamic network and initializes all components:</p><pre><code class="language-julia hljs">s0_naive = initialize_from_pf(nw; pfs, verbose=false)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(31) </span>
-<span class="sgr33"> - WARNING: Initialization problem is underconstrained (15 vars for 14 equations).</span>
- <span class="sgr32">✓</span> residual 2e-15 &lt; 1e-10
+  systembase₊ωframe        = <span class="sgr34"> 1</span></code></pre><p>The two free parameters are the reference voltage of the exciter and the power setpoint of the governor. They are not given by hand but computed back from the operating point.</p><div class="admonition is-success" id="Pinning-more-than-the-interface-334d9b1171495ec9"><header class="admonition-header">Pinning more than the interface<a class="admonition-anchor" href="#Pinning-more-than-the-interface-334d9b1171495ec9" title="Permalink"></a></header><div class="admonition-body"><p>In practice it is common to know more about a component than its terminal values. An initialization formula computes an internal value from the interface values, for example the voltage setpoint of a load from the bus voltage. This fixes a symbol that would otherwise be free. <a href="../../advanced_initialization/#Advanced-Component-Initialization">Advanced Component Initialization</a> shows how.</p></div></div><p><a href="../../API/#PowerDynamics.initialize_from_pf"><code>initialize_from_pf</code></a> hands the power flow solution to the dynamic network and initializes all components:</p><pre><code class="language-julia hljs">s0_naive = initialize_from_pf(nw; pfs, verbose=false, underconstrained=:warn);</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">Initialize VIndex(31) </span>
+<span class="sgr33"> - WARNING: Initialization problem is underconstrained (15 vars for 16 equations, structural rank 14). Created NonlinearLeastSquaresProblem for:</span>
+   - :ctrld_gen₊gov₊xg2      (guess= 0)
+   - :ctrld_gen₊gov₊xg1      (guess= 1)
+   - :ctrld_gen₊avr₊vr       (guess= 0)
+   - :ctrld_gen₊avr₊vm       (guess= 1)
+   - :ctrld_gen₊avr₊v_fb     (guess= 0)
+   - :ctrld_gen₊avr₊vfout    (guess= 1)
+   - :ctrld_gen₊machine₊ψ″_q (guess= 0)
+   - :ctrld_gen₊machine₊ψ″_d (guess= 1)
+   - :ctrld_gen₊machine₊E′_d (guess= 0)
+   - :ctrld_gen₊machine₊E′_q (guess= 1)
+   - :ctrld_gen₊machine₊ω    (guess= 1)
+   - :ctrld_gen₊machine₊δ    (guess= 0)
+   - :ctrld_gen₊avr₊vref     (guess= 1)
+   - :ctrld_gen₊gov₊p_ref    (guess= 1)
+   - :ZIPLoad₊Vset           (guess= 1)
+ <span class="sgr32">✓</span> residual 1.8e-13 &lt; 1e-10
 
 <span class="sgr1">Initialize VIndex(39) </span>
-<span class="sgr33"> - WARNING: Initialization problem is underconstrained (9 vars for 8 equations).</span>
- <span class="sgr32">✓</span> residual 1.6e-15 &lt; 1e-10</code></pre><p>The initialization converges, but it warns about buses 31 and 39: they have one unknown more than they have equations. Both carry a generator and a load. On bus 39, the load does not draw its nominal power <code>ZIPLoad₊Pset</code>:</p><pre><code class="language-julia hljs">s0_naive.v(39, r&quot;^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
+<span class="sgr33"> - WARNING: Initialization problem is underconstrained (9 vars for 10 equations, structural rank 8). Created NonlinearLeastSquaresProblem for:</span>
+   - :machine₊ψ″_q    (guess= 0)
+   - :machine₊ψ″_d    (guess= 1)
+   - :machine₊E′_d    (guess= 0)
+   - :machine₊E′_q    (guess= 1)
+   - :machine₊ω       (guess= 1)
+   - :machine₊δ       (guess= 0)
+   - :machine₊vf_set  (guess= 1)
+   - :machine₊τ_m_set (guess= 1)
+   - :ZIPLoad₊Vset    (guess= 1)
+ <span class="sgr32">✓</span> residual 3.1e-16 &lt; 1e-10</code></pre><p>The initialization converges, but it warns about buses 31 and 39: their equations leave one unknown undetermined. By default this is an error; we passed <code>underconstrained=:warn</code> only to see both failing buses at once instead of stopping at the first. Both buses carry a generator and a load. On bus 39, the load does not draw its nominal power <code>ZIPLoad₊Pset</code>:</p><pre><code class="language-julia hljs">s0_naive.v(39, r&quot;^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr1">FilteringProxy</span> for NWState()
   Component filter: VIndex(39)
   State filter:     r&quot;<span class="sgr91">^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$</span>&quot;
   Types:<span class="sgr92"><span class="sgr1">  states ✓</span></span><span class="sgr1"><span class="sgr93">  parameters ✓</span><span class="sgr95">  inputs ✓</span><span class="sgr94">  outputs ✓</span><span class="sgr96">  observables ✓</span></span>
 <span class="sgr1">Matching Indices:</span>
-  ╭ VIndex(39, <span class="sgr93">:ZIPLoad₊Pset</span>)  -11.04       :bus39
-  │ VIndex(39, <span class="sgr93">:ZIPLoad₊Vset</span>)   0.99224405  
-  │ VIndex(39, <span class="sgr96">:busbar₊P</span>)      -1.04        
-  ╰ VIndex(39, <span class="sgr96">:ZIPLoad₊P</span>)     -11.896152   </code></pre><p>The power flow only fixes the voltage and the current at the terminal of the bus. How that current splits between machine and load is not fixed by anything:</p><pre><code class="language-asciiart hljs">              bus
+  ╭ VIndex(39, <span class="sgr93">:ZIPLoad₊Pset</span>)  -11.04      :bus39
+  │ VIndex(39, <span class="sgr93">:ZIPLoad₊Vset</span>)   1.7671836  
+  │ VIndex(39, <span class="sgr96">:busbar₊P</span>)      -1.04       
+  ╰ VIndex(39, <span class="sgr96">:ZIPLoad₊P</span>)     -3.7504222  </code></pre><p>The power flow only fixes the voltage and the current at the terminal of the bus. How that current splits between machine and load is not fixed by anything:</p><pre><code class="language-asciiart hljs">              bus
                ┃              ?    ┌─────────┐
                ┠───────────────────┤ Machine │
       u, i     ┃                   └─────────┘
@@ -174,11 +198,11 @@ end</code></pre><p>In the power flow network, the machine of bus 39 is now a PV 
        explicitly initializes 1/4 variables from seeds [1 already set param]</code></pre><h2 id="Initialization-of-the-Full-Network"><a class="docs-heading-anchor" href="#Initialization-of-the-Full-Network">Initialization of the Full Network</a><a id="Initialization-of-the-Full-Network-1"></a><a class="docs-heading-anchor-permalink" href="#Initialization-of-the-Full-Network" title="Permalink"></a></h2><p>So far we went through the steps one by one. <a href="../../API/#PowerDynamics.initialize_from_pf!"><code>initialize_from_pf!</code></a> does all of them in one call: it builds the power flow model, solves it and initializes every component. We use the mutating version, which stores the result in the components; Part III starts its simulation from there. With <code>subverbose</code> we follow the initialization of bus 39 in detail:</p><pre><code class="language-julia hljs">s0 = initialize_from_pf!(nw; verbose=false, subverbose=[VIndex(39)])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">...
  - Additional defaults:
    - :ZIPLoad₊terminal₊i_r = -10.13
-   - :machine₊terminal₊i_r =  9.4101
-   - :busbar₊u_r           =  1.0142
-   - :ZIPLoad₊terminal₊i_i =  4.2609
-   - :busbar₊u_i           = -0.1798
    - :machine₊terminal₊i_i = -2.5387
+   - :busbar₊u_i           = -0.1798
+   - :machine₊terminal₊i_r =  9.4101
+   - :ZIPLoad₊terminal₊i_i =  4.2609
+   - :busbar₊u_r           =  1.0142
    - :busbar₊i_i           = -1.7222
    - :busbar₊i_r           =  0.72014
 ...
@@ -202,4 +226,4 @@ end</code></pre><p>In the power flow network, the machine of bus 39 is now a PV 
   Types:<span class="sgr92"><span class="sgr1">  states ✓</span></span><span class="sgr1"><span class="sgr93">  parameters ✓</span><span class="sgr95">  inputs ✓</span><span class="sgr94">  outputs ✓</span><span class="sgr96">  observables ✓</span></span>
 <span class="sgr1">Matching Indices:</span>
   ● VIndex(25, <span class="sgr93">:busbar₊Vbase</span>)   345   :bus25
-  ● VIndex(37, <span class="sgr93">:busbar₊Vbase</span>)   16.5  :bus37</code></pre><p>Only the SI observables depend on this — the dynamics are formulated in per unit throughout — but it means <code>u_kV</code>, <code>P_MW</code> and friends report the right numbers on both sides without anyone having to keep a table of line voltage levels in sync with the buses.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part1/">« IEEE39 Part I: Modeling</a><a class="docs-footer-nextpage" href="../ieee39_part3/">IEEE39 Part III: Simulation »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 18:07">Wednesday 16 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+  ● VIndex(37, <span class="sgr93">:busbar₊Vbase</span>)   16.5  :bus37</code></pre><p>Only the SI observables depend on this — the dynamics are formulated in per unit throughout — but it means <code>u_kV</code>, <code>P_MW</code> and friends report the right numbers on both sides without anyone having to keep a table of line voltage levels in sync with the buses.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part1/">« IEEE39 Part I: Modeling</a><a class="docs-footer-nextpage" href="../ieee39_part3/">IEEE39 Part III: Simulation »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 11:24">Friday 18 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

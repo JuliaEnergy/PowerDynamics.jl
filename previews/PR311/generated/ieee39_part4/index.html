@@ -23,7 +23,7 @@ include(joinpath(EXAMPLEDIR, &quot;ieee39_part3.jl&quot;))  # Provides initializ
 <span class="sgr33"><span class="sgr1">┌ Warning: </span></span>The supplied DiffCache was too small and was enlarged. This incurs allocations
 <span class="sgr33"><span class="sgr1">│ </span></span>        on the first call to `get_tmp`. If few calls to `get_tmp` occur and optimal performance is essential,
 <span class="sgr33"><span class="sgr1">│ </span></span>        consider changing &#39;N&#39;/chunk size of this DiffCache to 12.
-<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/dNQ2d/src/PreallocationTools.jl:566</span>
+<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/spmnR/src/PreallocationTools.jl:566</span>
 <span class="sgr36"><span class="sgr1">[ Info: </span></span>Line 5→8 disconnected at t = 0.2s</code></pre><h2 id="Integration-of-a-Droop-Controlled-Inverter"><a class="docs-heading-anchor" href="#Integration-of-a-Droop-Controlled-Inverter">Integration of a Droop-Controlled Inverter</a><a id="Integration-of-a-Droop-Controlled-Inverter-1"></a><a class="docs-heading-anchor-permalink" href="#Integration-of-a-Droop-Controlled-Inverter" title="Permalink"></a></h2><p>In this section, we&#39;ll modify our network by adding a droop-controlled inverter.</p><h3 id="Mathematical-Background"><a class="docs-heading-anchor" href="#Mathematical-Background">Mathematical Background</a><a id="Mathematical-Background-1"></a><a class="docs-heading-anchor-permalink" href="#Mathematical-Background" title="Permalink"></a></h3><p>The droop-controlled inverter implements a decentralized control strategy commonly used in microgrids and renewable energy integration. It establishes the following relationships:</p><p><strong>Power Measurement:</strong></p><p class="math-container">\[\begin{aligned}
 P_{meas} &amp;= u_r \cdot i_r + u_i \cdot i_i\\
 Q_{meas} &amp;= u_i \cdot i_r - u_r \cdot i_i
@@ -156,7 +156,7 @@ sol_droop = solve(prob_droop, Rodas5P())
 <span class="sgr33"><span class="sgr1">┌ Warning: </span></span>The supplied DiffCache was too small and was enlarged. This incurs allocations
 <span class="sgr33"><span class="sgr1">│ </span></span>        on the first call to `get_tmp`. If few calls to `get_tmp` occur and optimal performance is essential,
 <span class="sgr33"><span class="sgr1">│ </span></span>        consider changing &#39;N&#39;/chunk size of this DiffCache to 12.
-<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/dNQ2d/src/PreallocationTools.jl:566</span>
+<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/spmnR/src/PreallocationTools.jl:566</span>
 <span class="sgr36"><span class="sgr1">[ Info: </span></span>Line 5→8 disconnected at t = 0.2s</code></pre><h3 id="Comparison-of-System-Responses"><a class="docs-heading-anchor" href="#Comparison-of-System-Responses">Comparison of System Responses</a><a id="Comparison-of-System-Responses-1"></a><a class="docs-heading-anchor-permalink" href="#Comparison-of-System-Responses" title="Permalink"></a></h3><p>Let&#39;s compare how the droop inverter affects the system&#39;s response to the short circuit disturbance:</p><pre><code class="language-julia hljs">let fig = Figure(; size=(1000, 600))
     selected_buses = [3, 4, 25, DROOP_BUS_IDX]  # Representative buses including the droop bus
     ts = range(0, 10, length=1000)
@@ -233,64 +233,64 @@ println(&quot;\nOptimization completed!&quot;)
 println(&quot;Initial parameters: &quot;, p0)
 println(&quot;Optimized parameters: &quot;, optsol.u)
 println(&quot;Initial loss: &quot;, loss(p0))
-println(&quot;Final loss: &quot;, loss(optsol.u))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Iteration 1: loss = 429.43447844209686	 p = [0.0027, 0.1, 1.0, 1.0]
-Iteration 2: loss = 326.116348864638	 p = [0.003, 0.1003, 0.9997, 0.9997]
-Iteration 3: loss = 231.96602260490045	 p = [0.00336, 0.10066, 0.99934, 0.99934]
-Iteration 4: loss = 150.86291663515027	 p = [0.0037920000000000002, 0.101092, 0.998908, 0.998908]
-Iteration 5: loss = 86.25817533486916	 p = [0.0043104, 0.1016104, 0.9983896, 0.9983896]
-Iteration 6: loss = 40.86292307621519	 p = [0.0049324799999999995, 0.10223248, 0.99776752, 0.99776752]
-Iteration 7: loss = 16.25352170712526	 p = [0.005678976, 0.102978976, 0.997021024, 0.997021024]
-Iteration 8: loss = 12.478510279937582	 p = [0.006574771199999999, 0.1038747712, 0.9961252288, 0.9961252288]
-Iteration 9: loss = 12.467462314525392	 p = [0.006574771199999999, 0.1038747712, 0.99505027456, 0.9961252288]
-Iteration 10: loss = 11.654513634996114	 p = [0.006126873599999999, 0.1034268736, 0.993760329472, 0.9965731264]
-Iteration 11: loss = 11.618773819577356	 p = [0.006126873599999999, 0.1034268736, 0.9922123953664, 0.9965731264]
-Iteration 12: loss = 11.43162589399157	 p = [0.006350822399999999, 0.1036508224, 0.9903548744396801, 0.9963491776]
-Iteration 13: loss = 11.395218845064084	 p = [0.006350822399999999, 0.1036508224, 0.988125849327616, 0.9963491776]
-Iteration 14: loss = 11.256323005398878	 p = [0.006238847999999999, 0.10353884799999999, 0.9854510191931393, 0.996461152]
-Iteration 15: loss = 11.19419163220037	 p = [0.006238847999999999, 0.10353884799999999, 0.9822412230317671, 0.99659552128]
-Iteration 16: loss = 11.142818412535101	 p = [0.006294835199999999, 0.10359483519999999, 0.9783894676381205, 0.9967567644159999]
-Iteration 17: loss = 11.062528844187872	 p = [0.006294835199999999, 0.10359483519999999, 0.9737673611657446, 0.9969502561792]
-Iteration 18: loss = 10.938999971936479	 p = [0.006266841599999999, 0.10356684159999999, 0.9682208333988935, 0.9971824462950399]
-Iteration 19: loss = 10.805437961155945	 p = [0.006233249279999999, 0.10353324927999999, 0.9615650000786722, 0.997461074434048]
-Iteration 20: loss = 10.665238349251052	 p = [0.006192938495999998, 0.10353324927999999, 0.9535780000944066, 0.9977954282008575]
-Iteration 21: loss = 10.483643947080186	 p = [0.006192938495999998, 0.10355004543999999, 0.9439936001132879, 0.9981966527210291]
-Iteration 22: loss = 10.276135662548384	 p = [0.0062130938879999984, 0.10357020083199998, 0.9324923201359455, 0.9986781221452349]
-Iteration 23: loss = 10.03993156685756	 p = [0.0062130938879999984, 0.10357020083199998, 0.9186907841631347, 0.9992558854542819]
-Iteration 24: loss = 9.758751458197201	 p = [0.006203016191999999, 0.10356012313599998, 0.9021289409957616, 0.9999492014251383]
-Iteration 25: loss = 9.438250836135104	 p = [0.006190922956799999, 0.10354802990079998, 0.8822547291949139, 1.000781180590166]
-Iteration 26: loss = 9.062508859290737	 p = [0.006176411074559999, 0.10353351801855998, 0.8584056750338966, 1.0017795555881992]
-Iteration 27: loss = 8.637364272121069	 p = [0.006158996815871999, 0.10351610375987198, 0.829786810040676, 1.002977605585839]
-Iteration 28: loss = 8.176181797044377	 p = [0.006138099705446399, 0.10349520664944638, 0.7954441720488112, 1.0044152655830068]
-Iteration 29: loss = 7.693622554018813	 p = [0.006113023172935679, 0.10347013011693566, 0.7542330064585735, 1.006140457579608]
-Iteration 30: loss = 7.237873336012289	 p = [0.006082931333922815, 0.1034400382779228, 0.7047796077502881, 1.0082106879755297]
-Iteration 31: loss = 6.937953936037968	 p = [0.006046821127107378, 0.10340392807110736, 0.6454355293003458, 1.0106949644506356]
-Iteration 32: loss = 6.597549961904496	 p = [0.006003488878928855, 0.10336059582292884, 0.6454355293003458, 1.0136760962207627]
-Iteration 33: loss = 6.233402223417585	 p = [0.005951490181114625, 0.1033085971251146, 0.6157634900753746, 1.0172534543449152]
-Iteration 34: loss = 5.843379435221955	 p = [0.005889091743737551, 0.10324619868773753, 0.6157634900753746, 1.0215462840938982]
-Iteration 35: loss = 5.4612077723306385	 p = [0.005814213618885061, 0.10317132056288504, 0.600927470462889, 1.026697679792678]
-Iteration 36: loss = 5.114225072644286	 p = [0.005724359869062073, 0.10308146681306206, 0.5831242469279062, 1.0328793546312136]
-Iteration 37: loss = 4.881549207393024	 p = [0.005616535369274488, 0.10297364231327448, 0.561760378685927, 1.0402973644374565]
-Iteration 38: loss = 4.588538430288357	 p = [0.005616535369274488, 0.10297364231327448, 0.5361237367955519, 1.0402973644374565]
-Iteration 39: loss = 4.307555326429579	 p = [0.0055626231193806955, 0.10302755456316827, 0.5053597665271018, 1.0440063693405779]
-Iteration 40: loss = 4.303439306513553	 p = [0.005497928419508144, 0.10309224926304082, 0.46844300220496166, 1.0484571752243235]
-Iteration 41: loss = 3.727178446491507	 p = [0.005497928419508144, 0.10316988290288788, 0.4241428850183935, 1.0484571752243235]
-Iteration 42: loss = 3.6980211969400614	 p = [0.00553027576944442, 0.10326304327070435, 0.3709827443945117, 1.0462317722824506]
-Iteration 43: loss = 3.6980211969400614	 p = [0.00553027576944442, 0.10326304327070435, 0.3709827443945117, 1.0462317722824506]
-Iteration 44: loss = 3.587443014914843	 p = [0.005514102094476283, 0.1032164630867961, 0.3975628147064526, 1.047344473753387]
-Iteration 45: loss = 3.575819282048726	 p = [0.005494693684514517, 0.10316056686610622, 0.3975628147064526, 1.0486797155185108]
-Iteration 46: loss = 3.534665026532333	 p = [0.005471403592560399, 0.10309349140127837, 0.38427277955048217, 1.0502820056366593]
-Iteration 47: loss = 3.496336081000865	 p = [0.005443455482215457, 0.10301300084348493, 0.3683247373633176, 1.0522047537784374]
-Iteration 48: loss = 3.467816163094111	 p = [0.005409917749801526, 0.1029164121741328, 0.3491870867387202, 1.054512051548571]
-Iteration 49: loss = 3.4753711180271294	 p = [0.005369672470904809, 0.10280050577091027, 0.3491870867387202, 1.0572808088727317]
-Iteration 50: loss = 3.452085406647151	 p = [0.005369672470904809, 0.10280050577091027, 0.33961826142642143, 1.0572808088727317]
-Iteration 50: loss = 3.452085406647151	 p = [0.005369672470904809, 0.10280050577091027, 0.33961826142642143, 1.0572808088727317]
- 28.999360 seconds (43.40 M allocations: 2.397 GiB, 6.13% gc time, 88.49% compilation time)
+println(&quot;Final loss: &quot;, loss(optsol.u))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Iteration 1: loss = 429.43447873580465	 p = [0.0027, 0.1, 1.0, 1.0]
+Iteration 2: loss = 326.11634911849416	 p = [0.003, 0.1003, 0.9997, 0.9997]
+Iteration 3: loss = 231.96602281765706	 p = [0.00336, 0.10066, 0.99934, 0.99934]
+Iteration 4: loss = 150.86291680180543	 p = [0.0037920000000000002, 0.101092, 0.998908, 0.998908]
+Iteration 5: loss = 86.25817545399195	 p = [0.0043104, 0.1016104, 0.9983896, 0.9983896]
+Iteration 6: loss = 40.86292314678704	 p = [0.0049324799999999995, 0.10223248, 0.99776752, 0.99776752]
+Iteration 7: loss = 16.253521728851748	 p = [0.005678976, 0.102978976, 0.997021024, 0.997021024]
+Iteration 8: loss = 12.478510253762849	 p = [0.006574771199999999, 0.1038747712, 0.9961252288, 0.9961252288]
+Iteration 9: loss = 12.467462288171248	 p = [0.006574771199999999, 0.1038747712, 0.99505027456, 0.9961252288]
+Iteration 10: loss = 11.6545136314922	 p = [0.006126873599999999, 0.1034268736, 0.993760329472, 0.9965731264]
+Iteration 11: loss = 11.618773815864547	 p = [0.006126873599999999, 0.1034268736, 0.9922123953664, 0.9965731264]
+Iteration 12: loss = 11.431625878585006	 p = [0.006350822399999999, 0.1036508224, 0.9903548744396801, 0.9963491776]
+Iteration 13: loss = 11.3952188296358	 p = [0.006350822399999999, 0.1036508224, 0.988125849327616, 0.9963491776]
+Iteration 14: loss = 11.25632299555291	 p = [0.006238847999999999, 0.10353884799999999, 0.9854510191931393, 0.996461152]
+Iteration 15: loss = 11.194191622166372	 p = [0.006238847999999999, 0.10353884799999999, 0.9822412230317671, 0.99659552128]
+Iteration 16: loss = 11.14281839948863	 p = [0.006294835199999999, 0.10359483519999999, 0.9783894676381205, 0.9967567644159999]
+Iteration 17: loss = 11.062528830881575	 p = [0.006294835199999999, 0.10359483519999999, 0.9737673611657446, 0.9969502561792]
+Iteration 18: loss = 10.938999959864248	 p = [0.006266841599999999, 0.10356684159999999, 0.9682208333988935, 0.9971824462950399]
+Iteration 19: loss = 10.80543795050962	 p = [0.006233249279999999, 0.10353324927999999, 0.9615650000786722, 0.997461074434048]
+Iteration 20: loss = 10.665238340341766	 p = [0.006192938495999998, 0.10353324927999999, 0.9535780000944066, 0.9977954282008575]
+Iteration 21: loss = 10.483643937710351	 p = [0.006192938495999998, 0.10355004543999999, 0.9439936001132879, 0.9981966527210291]
+Iteration 22: loss = 10.276135651579889	 p = [0.0062130938879999984, 0.10357020083199998, 0.9324923201359455, 0.9986781221452349]
+Iteration 23: loss = 10.039931555195011	 p = [0.0062130938879999984, 0.10357020083199998, 0.9186907841631347, 0.9992558854542819]
+Iteration 24: loss = 9.758751446310184	 p = [0.006203016191999999, 0.10356012313599998, 0.9021289409957616, 0.9999492014251383]
+Iteration 25: loss = 9.438250823684523	 p = [0.006190922956799999, 0.10354802990079998, 0.8822547291949139, 1.000781180590166]
+Iteration 26: loss = 9.062508846399218	 p = [0.006176411074559999, 0.10353351801855998, 0.8584056750338966, 1.0017795555881992]
+Iteration 27: loss = 8.637364258636259	 p = [0.006158996815871999, 0.10351610375987198, 0.829786810040676, 1.002977605585839]
+Iteration 28: loss = 8.176181782635105	 p = [0.006138099705446399, 0.10349520664944638, 0.7954441720488112, 1.0044152655830068]
+Iteration 29: loss = 7.693622538222687	 p = [0.006113023172935679, 0.10347013011693566, 0.7542330064585735, 1.006140457579608]
+Iteration 30: loss = 7.237873318256451	 p = [0.006082931333922815, 0.1034400382779228, 0.7047796077502881, 1.0082106879755297]
+Iteration 31: loss = 6.937953915563208	 p = [0.006046821127107378, 0.10340392807110736, 0.6454355293003458, 1.0106949644506356]
+Iteration 32: loss = 6.597549943943013	 p = [0.006003488878928855, 0.10336059582292884, 0.6454355293003458, 1.0136760962207627]
+Iteration 33: loss = 6.233402206015962	 p = [0.005951490181114625, 0.1033085971251146, 0.6157634900753746, 1.0172534543449152]
+Iteration 34: loss = 5.843379421779796	 p = [0.005889091743737551, 0.10324619868773753, 0.6157634900753746, 1.0215462840938982]
+Iteration 35: loss = 5.461207762248046	 p = [0.005814213618885061, 0.10317132056288504, 0.600927470462889, 1.026697679792678]
+Iteration 36: loss = 5.114225066790966	 p = [0.005724359869062073, 0.10308146681306206, 0.5831242469279062, 1.0328793546312136]
+Iteration 37: loss = 4.881549207259445	 p = [0.005616535369274488, 0.10297364231327448, 0.561760378685927, 1.0402973644374565]
+Iteration 38: loss = 4.588538427478126	 p = [0.005616535369274488, 0.10297364231327448, 0.5361237367955519, 1.0402973644374565]
+Iteration 39: loss = 4.307555323913286	 p = [0.0055626231193806955, 0.10302755456316827, 0.5053597665271018, 1.0440063693405779]
+Iteration 40: loss = 4.303439315252252	 p = [0.005497928419508144, 0.10309224926304082, 0.46844300220496166, 1.0484571752243235]
+Iteration 41: loss = 3.727178449937811	 p = [0.005497928419508144, 0.10316988290288788, 0.4241428850183935, 1.0484571752243235]
+Iteration 42: loss = 3.6980211914796817	 p = [0.00553027576944442, 0.10326304327070435, 0.3709827443945117, 1.0462317722824506]
+Iteration 43: loss = 3.6980211914796817	 p = [0.00553027576944442, 0.10326304327070435, 0.3709827443945117, 1.0462317722824506]
+Iteration 44: loss = 3.587443013937226	 p = [0.005514102094476283, 0.1032164630867961, 0.3975628147064526, 1.047344473753387]
+Iteration 45: loss = 3.5758192824704733	 p = [0.005494693684514517, 0.10316056686610622, 0.3975628147064526, 1.0486797155185108]
+Iteration 46: loss = 3.5346650269748365	 p = [0.005471403592560399, 0.10309349140127837, 0.38427277955048217, 1.0502820056366593]
+Iteration 47: loss = 3.4963360814791633	 p = [0.005443455482215457, 0.10301300084348493, 0.3683247373633176, 1.0522047537784374]
+Iteration 48: loss = 3.467816163573885	 p = [0.005409917749801526, 0.1029164121741328, 0.3491870867387202, 1.054512051548571]
+Iteration 49: loss = 3.4753711215019063	 p = [0.005369672470904809, 0.10280050577091027, 0.3491870867387202, 1.0572808088727317]
+Iteration 50: loss = 3.4520854088509942	 p = [0.005369672470904809, 0.10280050577091027, 0.33961826142642143, 1.0572808088727317]
+Iteration 50: loss = 3.4520854088509942	 p = [0.005369672470904809, 0.10280050577091027, 0.33961826142642143, 1.0572808088727317]
+ 19.439365 seconds (43.61 M allocations: 2.410 GiB, 3.11% gc time, 87.97% compilation time)
 
 Optimization completed!
 Initial parameters: [0.0027, 0.1, 1.0, 1.0]
 Optimized parameters: [0.005369672470904809, 0.10280050577091027, 0.33961826142642143, 1.0572808088727317]
-Initial loss: 430.0534910193545
-Final loss: 3.8969139077794264</code></pre><h3 id="Optimization-Results-Analysis"><a class="docs-heading-anchor" href="#Optimization-Results-Analysis">Optimization Results Analysis</a><a id="Optimization-Results-Analysis-1"></a><a class="docs-heading-anchor-permalink" href="#Optimization-Results-Analysis" title="Permalink"></a></h3><p>Let&#39;s visualize how the optimization improved the system behavior:</p><pre><code class="language-julia hljs">function plot_optimization_comparison(p_initial, p_current)
+Initial loss: 430.053491313019
+Final loss: 3.8969138984189633</code></pre><h3 id="Optimization-Results-Analysis"><a class="docs-heading-anchor" href="#Optimization-Results-Analysis">Optimization Results Analysis</a><a id="Optimization-Results-Analysis-1"></a><a class="docs-heading-anchor-permalink" href="#Optimization-Results-Analysis" title="Permalink"></a></h3><p>Let&#39;s visualize how the optimization improved the system behavior:</p><pre><code class="language-julia hljs">function plot_optimization_comparison(p_initial, p_current)
     fig = Figure(; size=(1200, 800))
     selected_buses = [3, 4, 25, DROOP_BUS_IDX]
     ts = range(0, 10, length=1000)
@@ -337,11 +337,11 @@ record(comparison_fig, &quot;parameter_evolution.mp4&quot;, optimization_states;
 end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr33"><span class="sgr1">┌ Warning: </span></span>The supplied DiffCache was too small and was enlarged. This incurs allocations
 <span class="sgr33"><span class="sgr1">│ </span></span>        on the first call to `get_tmp`. If few calls to `get_tmp` occur and optimal performance is essential,
 <span class="sgr33"><span class="sgr1">│ </span></span>        consider changing &#39;N&#39;/chunk size of this DiffCache to 12.
-<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/dNQ2d/src/PreallocationTools.jl:566</span>
+<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/spmnR/src/PreallocationTools.jl:566</span>
 <span class="sgr33"><span class="sgr1">┌ Warning: </span></span>The supplied DiffCache was too small and was enlarged. This incurs allocations
 <span class="sgr33"><span class="sgr1">│ </span></span>        on the first call to `get_tmp`. If few calls to `get_tmp` occur and optimal performance is essential,
 <span class="sgr33"><span class="sgr1">│ </span></span>        consider changing &#39;N&#39;/chunk size of this DiffCache to 12.
-<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/dNQ2d/src/PreallocationTools.jl:566</span></code></pre><p><video src="../parameter_evolution.mp4" controls="true" title="timeseries evolution animation"><a href="../parameter_evolution.mp4">timeseries evolution animation</a></video></p><h3 id="Parameter-Evolution-During-Optimization"><a class="docs-heading-anchor" href="#Parameter-Evolution-During-Optimization">Parameter Evolution During Optimization</a><a id="Parameter-Evolution-During-Optimization-1"></a><a class="docs-heading-anchor-permalink" href="#Parameter-Evolution-During-Optimization" title="Permalink"></a></h3><p>Let&#39;s see how each parameter changed during the optimization process:</p><pre><code class="language-julia hljs">let fig = Figure(; size=(1000, 800))
+<span class="sgr33"><span class="sgr1">└ </span></span><span class="sgr90">@ PreallocationTools ~/.julia/packages/PreallocationTools/spmnR/src/PreallocationTools.jl:566</span></code></pre><p><video src="../parameter_evolution.mp4" controls="true" title="timeseries evolution animation"><a href="../parameter_evolution.mp4">timeseries evolution animation</a></video></p><h3 id="Parameter-Evolution-During-Optimization"><a class="docs-heading-anchor" href="#Parameter-Evolution-During-Optimization">Parameter Evolution During Optimization</a><a id="Parameter-Evolution-During-Optimization-1"></a><a class="docs-heading-anchor-permalink" href="#Parameter-Evolution-During-Optimization" title="Permalink"></a></h3><p>Let&#39;s see how each parameter changed during the optimization process:</p><pre><code class="language-julia hljs">let fig = Figure(; size=(1000, 800))
     param_names = [&quot;Kp&quot;, &quot;Kq&quot;, &quot;τ_p&quot;, &quot;τ_q&quot;]
     for (i, param_name) in enumerate(param_names)
         row = (i-1) ÷ 2 + 1
@@ -376,4 +376,4 @@ end</code></pre><pre class="documenter-example-output"><code class="nohighlight 
         )
     end
     fig
-end</code></pre><img src="d7bcbab1.png" alt="Example block output" width="1000" height="800"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part3/">« IEEE39 Part III: Simulation</a><a class="docs-footer-nextpage" href="../linear_analysis/">Linear Analysis of 4-Bus EMT System »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 18:07">Wednesday 16 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end</code></pre><img src="d7bcbab1.png" alt="Example block output" width="1000" height="800"/><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../ieee39_part3/">« IEEE39 Part III: Simulation</a><a class="docs-footer-nextpage" href="../linear_analysis/">Linear Analysis of 4-Bus EMT System »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 11:24">Friday 18 December 2026</span>. Using Julia version 1.11.9.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

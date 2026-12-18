@@ -103,11 +103,12 @@ dump_initial_state(nw[VIndex(30)]; obs=false)
 # `initialize_from_pf` hands the power flow solution to the dynamic network and
 # initializes all components:
 
-s0_naive = initialize_from_pf(nw; pfs, verbose=false)
+s0_naive = initialize_from_pf(nw; pfs, verbose=false, underconstrained=:warn);
 
-# The initialization converges, but it warns about buses 31 and 39: they have one unknown more than
-# they have equations. Both carry a generator and a load. On bus 39, the load does not draw its
-# nominal power `ZIPLoad₊Pset`:
+# The initialization converges, but it warns about buses 31 and 39: their equations leave one
+# unknown undetermined. By default this is an error; we passed `underconstrained=:warn` only to see
+# both failing buses at once instead of stopping at the first. Both buses carry a generator and a
+# load. On bus 39, the load does not draw its nominal power `ZIPLoad₊Pset`:
 
 s0_naive.v(39, r"^(busbar₊P|ZIPLoad₊P|ZIPLoad₊Pset|ZIPLoad₊Vset)$")
 
