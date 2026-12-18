@@ -34,7 +34,7 @@ struct CapabilityCurve
 end
 function CapabilityCurve(points)
     all(pt -> length(pt) == 3, points) || throw(ArgumentError("The points of a capability table are (P, Qmin, Qmax)."))
-    CapabilityCurve(getindex.(points, 1), getindex.(points, 2), getindex.(points, 3))
+    CapabilityCurve([pt[1] for pt in points], [pt[2] for pt in points], [pt[3] for pt in points])
 end
 
 # The reactive limit a Q channel gets from the keywords of its constructor
@@ -44,7 +44,7 @@ function reactive_limit(Qmin, Qmax, capability)
     elseif !isnothing(Qmin) || !isnothing(Qmax)
         throw(ArgumentError("A capability table gives Qmin and Qmax, they cannot be set as well."))
     else
-        CapabilityCurve(capability)
+        capability isa CapabilityCurve ? capability : CapabilityCurve(capability)
     end
 end
 

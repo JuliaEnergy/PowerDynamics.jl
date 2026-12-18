@@ -337,6 +337,6 @@ function component_overlay(cm, pfm)
     setdiff!(shared, pubase_parameters(cm))
 
     # some but not all injectors have a partner, which may be a slip in a name
-    nearmiss = kind == :whole && !isdisjoint(dyninjectors, pfinjectors)
+    nearmiss = cm isa VertexModel && kind == :whole && !isdisjoint(dyninjectors, pfinjectors)
     (; kind, shared, pins, nearmiss)
 end

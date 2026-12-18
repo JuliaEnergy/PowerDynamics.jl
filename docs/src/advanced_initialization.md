@@ -88,8 +88,8 @@ end#hide
 nothing # hide
 ```
 
-The error says it plainly: the problem is underconstrained, and `load₊Vset` is among the
-variables the equations leave open.
+The error says it plainly: the problem is underconstrained, the equations cannot determine
+all five unknowns.
 
 ## Level 1: pin the value by hand
 

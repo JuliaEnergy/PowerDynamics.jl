@@ -53,6 +53,7 @@ function set_pfmodel!(c::NetworkDynamics.ComponentModel, pfmodel; warn=true)
         warn && check_pfmodel(pfmodel, c)
         set_metadata!(c, :pfmodel, pfmodel)
     elseif pfmodel isa PowerflowSpec
+        c isa VertexModel || error("A powerflow spec describes an injector, so $(c.name) cannot have one.")
         set_metadata!(c, :pfmodel, pfmodel)
     elseif pfmodel isa Pair
         set_pfmodel!(c, [pfmodel]) # check is called in second round
@@ -86,6 +87,7 @@ function _check_replacements(c, replacements)
             error("The injector model for $name of $(c.name) is named $(getname(spec)), it has to carry the name of the injector it replaces.")
         end
     end
+    allunique(first.(replacements)) || error("The replacements of $(c.name) name an injector more than once.")
 end
 
 """
