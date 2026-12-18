@@ -248,12 +248,21 @@ end
 
     @testset "Test handling of keyword overrides in initialize_from_pf" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
-        delete_default!(nw, VIndex(1, :generator₊gov₊T1))
+        s0_ref = initialize_from_pf(nw)
 
-        @test_throws ComponentInitError initialize_from_pf(nw) # missing guess
-        initialize_from_pf(nw; default_overrides=Dict(VIndex(1,:generator₊gov₊T1)=>0.05))
-        s0 = initialize_from_pf(nw; guess_overrides=Dict(VIndex(1,:generator₊gov₊T1)=>0.04))
-        @test s0[VIndex(1,:generator₊gov₊T1)] ≈ 0.05 atol=1e-2
+        T1 = VIndex(1, :generator₊gov₊T1)
+        T1_val = get_default(nw, T1)
+        delete_default!(nw, T1)
+        @test_throws "Missing guesses" initialize_from_pf(nw)
+        s0 = initialize_from_pf(nw; default_overrides=Dict(T1=>T1_val))
+        @test s0[T1] == T1_val
+        set_default!(nw, T1, T1_val)
+
+        δ = VIndex(1, :generator₊machine₊δ)
+        delete_guess!(nw, δ)
+        @test_throws "Missing guesses" initialize_from_pf(nw)
+        s0 = initialize_from_pf(nw; guess_overrides=Dict(δ=>0.1))
+        @test s0[δ] ≈ s0_ref[δ]
 
         @test_throws ArgumentError initialize_from_pf(nw; additional_initconstraint=:foo)
         @test_throws ArgumentError initialize_from_pf(nw; additional_initformula=:foo)
