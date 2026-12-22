@@ -22,9 +22,9 @@ function extract_recipes(nw)
     map(nw.im.vertexm) do vm
         declared = has_pfmodel(vm) ? get_pfmodel(vm) : nothing
         if declared isa Union{Nothing,VertexModel,PowerflowSpec}
-            PFRecipe(declared, Replacements(), [])
+            PFRecipe(vm, something(declared, vm), Replacements(), [])
         elseif declared isa Replacements
-            PFRecipe(nothing, declared, [])
+            PFRecipe(vm, vm, declared, [])
         else
             error("The powerflow model of $(vm.name) is a $(typeof(declared)), which the lowering of powerflow specs cannot handle.")
         end
@@ -60,11 +60,12 @@ function lower_specs(nw::Network, recipes; warn=true, maxrounds=10)
 end
 
 # The references are no group and need no pass, but the network should have the right number
-# of them: one angle reference, and at most one voltage reference per bus.
+# of them: one angle reference, and at most one voltage reference per bus. They are counted per
+# vertex.
 function check_references(nw, recipes; warn)
     # never a valid powerflow model, so this warns even with warn=false
-    for i in eachindex(recipes)
-        base = something(recipes[i].base, nw.im.vertexm[i])
+    for recipe in recipes
+        base = recipe.base
         sys = base isa VertexModel ? bus_system(base) : nothing
         if !isnothing(sys) && system_constructor(sys) === Library.SlackDifferential
             @warn "$(base.name) is a SlackDifferential, which is no valid powerflow model: its \
@@ -72,7 +73,23 @@ function check_references(nw, recipes; warn)
         end
     end
 
-    angles = references(fixes_angle, nw, recipes)
+    # Replacing injectors drops a mark on the bus as a whole. That is worth a warning if nothing
+    # else on the vertex fixes the angle or voltage instead.
+    for recipe in recipes
+        (warn && !isempty(recipe.replacements)) || continue
+        base = recipe.base
+        for (trait, marker, declare) in ((fixes_angle, AngleReference, "declare_angle_reference"),
+                                         (fixes_voltage, VoltageReference, "declare_voltage_reference"))
+            if marked_as_whole(base, marker) && !trait(recipe)
+                @warn "$(base.name) is marked with $declare as a whole. The mark is dropped, \
+                       because injectors of the bus are replaced for the powerflow. If one of \
+                       the remaining injectors is the reference, mark that injector with \
+                       $declare before compiling the bus."
+            end
+        end
+    end
+
+    angles = [VIndex(i) for (i, recipe) in pairs(recipes) if fixes_angle(recipe)]
     if isempty(angles)
         error("Nothing fixes the angle in the powerflow: the network has no slack and no unit \
                declares δ. Add a pfSlack, or declare δ on one PV unit for a distributed slack. \
@@ -82,52 +99,14 @@ function check_references(nw, recipes; warn)
         @warn "The network has $(length(angles)) angle references $(join(angles, ", ")), usually there is one."
     end
 
-    voltages = references(fixes_voltage, nw, recipes)
+    voltages = [VIndex(i) for (i, recipe) in pairs(recipes) if fixes_voltage(recipe)]
     vbus = [_cluster_hub(nw.im, u) for u in voltages]
     for bus in unique(vbus)
         onbus = voltages[vbus .== bus]
-        if length(onbus) > 1
-            error("$(join(onbus, ", ")) all fix the voltage of the same bus $(VIndex(bus)).")
+        if warn && length(onbus) > 1
+            @warn "$(join(onbus, ", ")) all fix the voltage of the same bus $(VIndex(bus)). The \
+                   powerflow is then usually singular."
         end
-    end
-end
-
-####
-#### References
-####
-
-# Everything in the recipes which fixes the angle or voltage (`trait`): the units and controls
-# it holds, and the vertices whose models do it by themselves.
-function references(trait, nw, recipes)
-    found = VIndex[]
-    for (u, inj) in network_units(recipes)
-        trait(inj) && push!(found, u)
-    end
-    for (i, recipe) in pairs(recipes), (name, ctrl) in recipe.controls
-        trait(ctrl) && push!(found, VIndex(i, name))
-    end
-    for (i, recipe) in pairs(recipes)
-        models_fix(trait, recipe, nw.im.vertexm[i]) && push!(found, VIndex(i))
-    end
-    found
-end
-
-# Whether the models of a recipe fix the angle or voltage of their bus. A spec is no model, it
-# counts as a unit.
-function models_fix(trait, recipe, vm)
-    base = something(recipe.base, vm)
-    if base isa PowerflowSpec
-        false
-    elseif isempty(recipe.replacements)
-        trait(base)
-    else
-        # the vertex and its bus system as a whole, else the injectors which stay or come in
-        marker = reference_marker(trait)
-        sys = bus_system(base)
-        replaced = first.(recipe.replacements)
-        kept = [s for s in get_systems(sys) if getname(s) ∉ replaced]
-        models = [inj for inj in last.(recipe.replacements) if inj isa System]
-        marked(base, marker) || marked(sys, marker) || any(trait, [kept; models])
     end
 end
 
@@ -159,8 +138,7 @@ function slack_groups(nw, recipes; warn)
     unitidx = first.(units)
     unitbus = [_cluster_hub(nw.im, u) for (u, _) in units]
 
-    hasmodel = any(i -> models_fix(fixes_angle, recipes[i], nw.im.vertexm[i]), eachindex(recipes))
-    hasref = any(fixes_angle, channels) || hasmodel
+    hasref = any(fixes_angle, recipes)
     declared = findall(ch -> ch isa Sharedδ && !isnothing(ch.δ), channels)
     grouped = if hasref
         if warn && !isempty(declared)
@@ -217,12 +195,11 @@ function voltage_groups(nw, recipes; warn)
     # only SharedV and references participate in groups
     units = filter(unit -> unit.second.q isa SharedV || fixes_voltage(unit.second), allunits)
     held = [held_bus(nw, u, inj.q; warn) for (u, inj) in units]
-    # the buses whose voltage a model holds by itself
-    bymodel = Set(_cluster_hub(nw.im, i) for i in eachindex(recipes)
-                  if models_fix(fixes_voltage, recipes[i], nw.im.vertexm[i]))
+    # the buses whose voltage is fixed by a reference
+    fixed = Set(_cluster_hub(nw.im, i) for (i, recipe) in pairs(recipes) if fixes_voltage(recipe))
     for bus in unique(held)
         ingroup = findall(==(bus), held)
-        recipes = voltage_group(nw, recipes, bus, units[ingroup]; held_by_model=bus in bymodel, warn)
+        recipes = voltage_group(nw, recipes, bus, units[ingroup]; hasref=bus∈fixed, warn)
     end
     recipes
 end
@@ -274,14 +251,14 @@ end
 # The units which hold one bus. With a reference on the bus, a RefV or a model which holds the
 # voltage by itself, the SharedV just inject their Q. Otherwise the SharedV become members of
 # the group :vctrl on the bus, unless a single unit holds its own bus, which it does itself.
-function voltage_group(nw, recipes, bus, units; held_by_model, warn)
+function voltage_group(nw, recipes, bus, units; hasref, warn)
     channels = [inj.q for (_, inj) in units]
     unitidx = first.(units)
     refch = findfirst(fixes_voltage, channels)
-    hasref = !isnothing(refch) || held_by_model
     sharing = findall(ch -> ch isa SharedV, channels)
     # different voltages on one bus only change where the setpoint starts, a model which holds
     # the bus ignores them all
+    held_by_model = hasref && isnothing(refch)
     if warn && !held_by_model && !allequal(ch.V for ch in channels)
         setpoints = [ch.V for ch in channels]
         held = isnothing(refch) ? channels[first(sharing)].V : channels[refch].V
@@ -337,10 +314,10 @@ function with_units(recipes, units)
     for (u, inj) in units
         recipe = recipes[u.compidx]
         if isnothing(u.subidx)
-            recipes[u.compidx] = PFRecipe(inj, recipe.replacements, recipe.controls)
+            recipes[u.compidx] = PFRecipe(recipe.vm, inj, recipe.replacements, recipe.controls)
         else
             replacements = Replacements([key == u.subidx ? key => inj : key => old for (key, old) in recipe.replacements])
-            recipes[u.compidx] = PFRecipe(recipe.base, replacements, recipe.controls)
+            recipes[u.compidx] = PFRecipe(recipe.vm, recipe.base, replacements, recipe.controls)
         end
     end
     recipes
@@ -350,5 +327,5 @@ function with_control(recipe::PFRecipe, (name, ctrl))
     if name in first.(recipe.controls)
         error("Two powerflow controls named $name would sit on the same bus.")
     end
-    PFRecipe(recipe.base, recipe.replacements, [recipe.controls; name => ctrl])
+    PFRecipe(recipe.vm, recipe.base, recipe.replacements, [recipe.controls; name => ctrl])
 end

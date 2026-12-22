@@ -120,7 +120,6 @@ function spec_model(ctrl::VControl; name)
     setmetadata(model, ComponentPostprocessing, attach)
 end
 control_ties(::VControl, model, busbar) = [model.umag ~ busbar.u_mag]
-fixes_voltage(::VControl) = true
 
 # ΔQ holds the voltage at V unless the group is limited. The members read ΔQ, so it has to stay
 # a state.

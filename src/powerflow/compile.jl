@@ -1,9 +1,9 @@
-# The powerflow model of a vertex, built from its lowered recipe and its dynamic model `vm`: the
-# base, its injectors replaced, the controls added on top. A compiled base is only taken apart if
-# one of these changes it, otherwise the powerflow model is a copy of it.
-function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
+# The powerflow model of a vertex, built from its lowered recipe: the base, its injectors
+# replaced, the controls added on top. A compiled base is only taken apart if one of these
+# changes it, otherwise the powerflow model is a copy of it.
+function build_pfmodel(recipe::PFRecipe; current_source, warn=true)
     # STAGE 1: The base model
-    basemodel = recipe.base isa VertexModel ? recipe.base : vm
+    basemodel = recipe.base isa VertexModel ? recipe.base : recipe.vm
 
     # if nothing changes the base, the compiled model is copied (this avoids re-building)
     if !(recipe.base isa PowerflowSpec) && isempty(recipe.replacements) && isempty(recipe.controls)
@@ -19,7 +19,7 @@ function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
     else
         basesys = bus_system(basemodel)
         if isnothing(basesys)
-            error("The powerflow model of $(vm.name) has to be rebuilt to replace injectors or to host a powerflow control, but it is not built from an MTKBus.")
+            error("The powerflow model of $(recipe.vm.name) has to be rebuilt to replace injectors or to host a powerflow control, but it is not built from an MTKBus.")
         end
     end
 
@@ -36,7 +36,7 @@ function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
     # STAGE 5: compile bus
     inputs = external_inputs(recipe)
     extin = isempty(inputs) ? nothing : inputs
-    pfm = compile_bus(sys; name=vm.name, current_source, extin)
+    pfm = compile_bus(sys; name=recipe.vm.name, current_source, extin)
 
     # STAGE 6: carry over what still applies from the base model
     if recipe.base isa PowerflowSpec
@@ -46,6 +46,7 @@ function build_pfmodel(recipe::PFRecipe, vm; current_source, warn=true)
         replaced = first.(recipe.replacements)
         carry_over_symmetadata!(pfm, basemodel; replaced)
         carry_over_formulas!(pfm, basemodel; replaced)
+        isempty(replaced) && carry_over_marks!(pfm, basemodel)
         warn && warn_handmade_pfcallbacks(basemodel)
     end
     pfm
@@ -97,6 +98,14 @@ function carry_over_symmetadata!(pfm, base; replaced=Symbol[])
         for (key, value) in entries
             set_metadata!(pfm, s, key, value)
         end
+    end
+    pfm
+end
+
+# The reference marks of the bus as a whole, which still hold if no injector is replaced
+function carry_over_marks!(pfm, base)
+    for marker in (AngleReference, VoltageReference)
+        marked_as_whole(base, marker) && set_metadata!(pfm, vertex_marker_key(marker), true)
     end
     pfm
 end

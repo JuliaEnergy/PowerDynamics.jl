@@ -131,19 +131,20 @@ end
 const Replacements = Vector{Pair{Symbol,Union{PowerflowSpec,System}}}
 
 """
-    PFRecipe(base, replacements, controls)
+    PFRecipe(vm, base, replacements, controls)
 
 How to get the powerflow model of a vertex from its dynamic model. It is made from the
 `:pfmodel` metadata once, nothing reads that metadata afterwards. Lowering works on the specs
 inside the recipes, and `build_pfmodel` then follows each recipe.
 
-`base` is what the powerflow model starts from: `nothing` for the dynamic model itself, an
+`vm` is the dynamic model and `base` is what the powerflow model starts from: `vm` itself, an
 explicit powerflow model, or a `PowerflowSpec` which replaces the whole vertex. The base is then
 modified: `replacements` swap injectors of the base by name, each for a spec or an injector
 model (a `System`), and `controls` are added on top, as `name => control`.
 """
 struct PFRecipe
-    base::Union{Nothing,VertexModel,PowerflowSpec}
+    vm::VertexModel
+    base::Union{VertexModel,PowerflowSpec}
     replacements::Replacements
     controls::Vector{Pair{Symbol,PFControl}}
 end

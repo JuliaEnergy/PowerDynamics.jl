@@ -108,7 +108,7 @@ function powerflow_model(nw::Network; warn=true, sparse=nothing)
     recipes = lower_specs(nw, recipes; warn)
     vfs = map(eachindex(recipes)) do i
         # a satellite sits on a loopback edge, so it has to output current
-        build_pfmodel(recipes[i], nw.im.vertexm[i]; current_source=is_injector(nw, i), warn)
+        build_pfmodel(recipes[i]; current_source=is_injector(nw, i), warn)
     end
     efs = map(nw.im.edgem) do em
         # a copy without the init result, like the vertices

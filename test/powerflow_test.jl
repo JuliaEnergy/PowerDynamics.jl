@@ -135,7 +135,7 @@ end
     @test_logs (:warn, r"held at 1\b") lower([1 => pfSlack(V=1), 1 => pfPV(P=0.2, V=1.01)])
     pfnw = @test_logs (:warn, r"different angles") lower([1 => pfPV(P=0.3, V=1.02, δ=0), 1 => pfPV(P=0.2, V=1.02, δ=0.1)])
     @test NWState(pfnw).p.v[1, :δctrl₊δ] == 0
-    @test_throws "all fix the voltage of the same bus" lower([1 => pfSlack(V=1), 1 => PowerflowSpec(Refδ(), RefV(V=1))])
+    @test_logs (:warn, r"2 angle references") (:warn, r"all fix the voltage of the same bus") lower([1 => pfSlack(V=1), 1 => PowerflowSpec(Refδ(), RefV(V=1))])
     @test_logs (:warn, r"2 angle references") lower([1 => pfSlack(V=1), 2 => pfSlack(V=1)])
     @test_logs powerflow_model(hub_network([1 => pfSlack(V=1), 2 => pfSlack(V=1)]); warn=false)
 
@@ -284,10 +284,66 @@ end
     @test injection(pfs, units[:gen]) ≈ 0.2
     @test abs(voltages(pfs, 1:1)[1]) ≈ 1.02
 
-    # two references of the voltage on one bus
+    # two references of the voltage on one bus, only noticed if they sit on different vertices
     nw, _ = build(layout, [[:slack => slack, :ref => PowerflowSpec(HoldP(; P=0), RefV(; V=1))],
                            [], [:load => pfPQ(P=-0.8, Q=-0.2)]])
-    @test_throws "all fix the voltage of the same bus" powerflow_model(nw)
+    if layout == :satellite
+        @test_logs (:warn, r"all fix the voltage of the same bus") powerflow_model(nw)
+    else
+        @test_logs powerflow_model(nw)
+    end
+end
+
+@testset "marks on a bus as a whole when it is rebuilt" begin
+    # fixes the angle and injects no Q, so the voltage of its bus is free
+    function angle_ref(; name)
+        @named terminal = Terminal()
+        eqs = [terminal.u_i ~ 0, terminal.u_i*terminal.i_r - terminal.u_r*terminal.i_i ~ 0]
+        System(eqs, t, [], []; name, systems=[terminal])
+    end
+    load() = PQConstraint(; P=0, Q=0, name=:load)
+    onvertex(inj) = declare_angle_reference!(compile_bus(MTKBus(inj, load()); vidx=1, name=:bus1))
+    onbus(inj) = compile_bus(declare_angle_reference(MTKBus(inj, load())); vidx=1, name=:bus1)
+    oninjector(inj) = compile_bus(MTKBus(declare_angle_reference(inj), load()); vidx=1, name=:bus1)
+
+    # a control is added, the marks stay
+    for mark in (onvertex, onbus, oninjector)
+        remote = plain_bus(2, pfPV(P=0.5, V=1.01, target=VIndex(1)))
+        nw = Network([mark(angle_ref(; name=:ref)), remote, plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+        pfnw = @test_logs powerflow_model(nw)
+        @test :vctrl₊V in psym(pfnw[VIndex(1)])
+        @test PowerDynamics.fixes_angle(pfnw[VIndex(1)])
+        pfs = @test_logs solve_powerflow(pfnw; verbose=false)
+        @test pfs.v[1, :busbar₊u_mag] ≈ 1.01
+    end
+
+    # an injector is replaced, only a mark on an injector stays
+    function replaced(mark, specs)
+        bus = mark(angle_ref(; name=:ref))
+        set_pfmodel!(bus, specs)
+        Network([bus, plain_bus(2, pfPV(P=0.5, V=1.01)), plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    end
+    newload = [:load => pfPQ(P=-0.1, Q=0)]
+    for mark in (onvertex, onbus)
+        @test_logs (:warn, r"declare_angle_reference as a whole") @test_throws "Nothing fixes the angle" powerflow_model(replaced(mark, newload))
+        # the new injector is a reference itself, nothing is lost
+        @test_logs powerflow_model(replaced(mark, [:ref => pfSlack(V=1.02)]))
+        # the control of the distributed slack fixes the angle instead
+        pfnw = @test_logs powerflow_model(replaced(mark, [:ref => pfPV(P=0.3, V=1.02, δ=0)]))
+        pfs = @test_logs solve_powerflow(pfnw; verbose=false)
+        @test voltages(pfs, 1:1)[1] ≈ 1.02
+    end
+    pfnw = @test_logs powerflow_model(replaced(oninjector, newload))
+    @test_logs solve_powerflow(pfnw; verbose=false)
+    # the marked injector itself is replaced
+    @test_throws "Nothing fixes the angle" powerflow_model(replaced(oninjector, [:ref => pfPQ(P=0, Q=0)]))
+
+    # the mark of the voltage is dropped just the same
+    vbus = compile_bus(MTKBus(PQConstraint(; P=0, Q=0, name=:gen), load()); vidx=2, name=:bus2)
+    declare_voltage_reference!(vbus)
+    set_pfmodel!(vbus, newload)
+    nw = Network([plain_bus(1, pfSlack(V=1.02)), vbus, plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    @test_logs (:warn, r"declare_voltage_reference as a whole") powerflow_model(nw)
 end
 
 @testset "a unit regulates the voltage of a slack bus" begin
