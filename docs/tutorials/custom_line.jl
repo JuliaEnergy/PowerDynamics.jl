@@ -503,19 +503,17 @@ The third part of the [IEEE39 Grid Tutorial](@ref ieee39-part3) simulates a shor
 To do so, it uses two callbacks: one to enable the short circuit and one to disable the line. We can do this
 much more elegantly now by just using the `ProtectedPiBranch` model.
 
-Lets load the first part of that tutorial to get the IEEE39 Grid model.
-Also, we initialize the model (the quintessence of [part II](@ref ieee39-part2)).
+Lets load [part II](@ref ieee39-part2) of that tutorial, which builds the IEEE39 Grid model and
+initializes it.
 =#
 EXAMPLEDIR = joinpath(pkgdir(PowerDynamics), "docs", "examples")
-include(joinpath(EXAMPLEDIR, "ieee39_part1.jl"))
-formula = @initformula :ZIPLoad₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
-set_initformula!(nw[VIndex(31)], formula)
-set_initformula!(nw[VIndex(39)], formula)
-s0 = initialize_from_pf!(nw; verbose=false)
+redirect_stdout(devnull) do #hide #md
+include(joinpath(EXAMPLEDIR, "ieee39_part2.jl"))
+end #hide #md
 nothing #hide #md
 
 #=
-Now, we should have a fully initialized network available as `nw`:
+Now, we have a fully initialized network available as `nw` and its steady state as `s0`:
 =#
 nw
 

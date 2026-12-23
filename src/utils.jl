@@ -14,31 +14,6 @@ function freeu(cf::NetworkDynamics.ComponentModel)
     return filter(u -> !NetworkDynamics.has_default(cf, u), NetworkDynamics.sym(cf))
 end
 
-set_voltage!(cf::VertexModel; mag, arg) = set_voltage!(cf, mag * exp(im * arg))
-function set_voltage!(cf::VertexModel, c::Complex)
-    set_default!(cf, :busbar₊u_r, real(c))
-    set_default!(cf, :busbar₊u_i, imag(c))
-    c
-end
-
-get_voltage(cf::VertexModel) = get_default(cf, :busbar₊u_r) + im * get_default(cf, :busbar₊u_i)
-
-function set_current!(cf::VertexModel; P, Q)
-    @assert has_default(cf, :busbar₊u_r) && has_default(cf, :busbar₊u_i)
-    u = get_default(cf, :busbar₊u_r) + im * get_default(cf, :busbar₊u_i)
-    i = conj((P + im * Q) / u)
-    set_current!(cf, -i)
-end
-# set_current!(cf::VertexModel; mag, arg) = set_current!(cf, mag * exp(im * arg))
-function set_current!(cf::VertexModel, c::Number)
-    set_default!(cf, :busbar₊i_r, real(c))
-    set_default!(cf, :busbar₊i_i, imag(c))
-    c
-end
-
-get_current(cf::VertexModel) = -1 * (get_default(cf, :busbar₊i_r) + im * get_default(cf, :busbar₊i_i))
-get_power(cf::VertexModel) = get_voltage(cf) * conj(get_current(cf))
-
 function normalize_angle(θ)
     θ = mod2pi(θ)
     θ >= π ? θ - 2π : θ
@@ -189,4 +164,22 @@ function ref_source_file(f, line)
         doctext *= "\n - local @ $f:$line"
     end
     doctext
+end
+
+"""
+    system_constructor(sys::System)
+
+The `@component` function or `@mtkmodel` a system was built with, `nothing` if that is not
+known. Compare the result with `===`.
+"""
+function system_constructor(sys::System)
+    gui = ModelingToolkitBase.get_gui_metadata(sys)
+    if isnothing(gui)
+        nothing
+    elseif isdefined(gui.type.mod, gui.type.name)
+        getglobal(gui.type.mod, gui.type.name)
+    else
+        # defined in a local scope, the name has no binding in its module
+        nothing
+    end
 end

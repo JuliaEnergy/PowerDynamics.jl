@@ -28,20 +28,67 @@ get_pfmodel(nw::Network, idx::NetworkDynamics.VCIndex) = get_pfmodel(getcomp(nw,
 get_pfmodel(nw::Network, idx::NetworkDynamics.ECIndex) = get_pfmodel(getcomp(nw, idx))
 
 """
-    set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
-    set_pfmodel!(nw::Network, idx::Union{VIndex,EIndex}, model)
+    set_pfmodel!(c::NetworkDynamics.ComponentModel, pfmodel; warn=true)
+    set_pfmodel!(nw::Network, idx::Union{VIndex,EIndex}, pfmodel; warn=true)
 
-Sets the power flow model for the component.
-Overwrites any existing power flow model.
+Sets what the power flow model of `c` is made of, overwriting any existing one.
+
+To replace the whole component, `pfmodel` is
+- an explicit power flow model (i.e. a different `ComponentModel`), or
+- a [`PowerflowSpec`](@ref).
+
+To replace single injectors of a bus and keep the rest of it, `pfmodel` is
+`name => replacement` (or a vector of such pairs). The injector is addressed by the name of
+the subcomponent, and its replacement is
+- a different [injector model](@ref Injector-Interface) (a `System` of the same name), or
+- a `PowerflowSpec`.
+
+An explicit model warns if its inputs and outputs or its per-unit bases differ from those of `c`;
+`warn=false` silences that.
 
 See also [`delete_pfmodel!`](@ref), [`get_pfmodel`](@ref).
 """
-function set_pfmodel!(c::NetworkDynamics.ComponentModel, model)
-    check_pfmodel(model, c)
-    set_metadata!(c, :pfmodel, model)
+function set_pfmodel!(c::NetworkDynamics.ComponentModel, pfmodel; warn=true)
+    if pfmodel isa NetworkDynamics.ComponentModel
+        warn && check_pfmodel(pfmodel, c)
+        set_metadata!(c, :pfmodel, pfmodel)
+    elseif pfmodel isa PowerflowSpec
+        c isa VertexModel || error("A powerflow spec describes an injector, so $(c.name) cannot have one.")
+        set_metadata!(c, :pfmodel, pfmodel)
+    elseif pfmodel isa Pair
+        set_pfmodel!(c, [pfmodel]) # check is called in second round
+    elseif pfmodel isa AbstractVector
+        _check_replacements(c, pfmodel)
+        set_metadata!(c, :pfmodel, Replacements(pfmodel))
+    else
+        error("The powerflow model of $(c.name) cannot be a $(typeof(pfmodel)).")
+    end
 end
-set_pfmodel!(nw::Network, idx::NetworkDynamics.VCIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
-set_pfmodel!(nw::Network, idx::NetworkDynamics.ECIndex, model) = set_pfmodel!(getcomp(nw, idx), model)
+set_pfmodel!(nw::Network, idx::NetworkDynamics.VCIndex, pfmodel; kw...) = set_pfmodel!(getcomp(nw, idx), pfmodel; kw...)
+set_pfmodel!(nw::Network, idx::NetworkDynamics.ECIndex, pfmodel; kw...) = set_pfmodel!(getcomp(nw, idx), pfmodel; kw...)
+
+# Checks each replacement against the injectors of `c`. An injector model has to carry the name
+# of the injector it replaces.
+function _check_replacements(c, replacements)
+    sys = bus_system(c)
+    if isnothing(sys)
+        error("$(c.name) is not built from an MTKBus, so it has no injectors to replace.")
+    end
+    for entry in replacements
+        if !(entry isa Pair{Symbol} && last(entry) isa Union{PowerflowSpec,System})
+            error("The injectors of $(c.name) can only be replaced by name => PowerflowSpec or name => injector model, not by $entry.")
+        end
+        name, spec = entry
+        if !(name in injector_names(sys))
+            error("$(c.name) has no injector $name to replace, it has $(join(injector_names(sys), ", ")).")
+        elseif spec isa System && !isinjectormodel(spec)
+            error("The model $(getname(spec)) for the injector $name of $(c.name) is no injector model.")
+        elseif spec isa System && getname(spec) != name
+            error("The injector model for $name of $(c.name) is named $(getname(spec)), it has to carry the name of the injector it replaces.")
+        end
+    end
+    allunique(first.(replacements)) || error("The replacements of $(c.name) name an injector more than once.")
+end
 
 """
     delete_pfmodel!(c::NetworkDynamics.ComponentModel)
@@ -214,36 +261,6 @@ delete_pfinitformulas!(nw::Network, idx::NetworkDynamics.ECIndex) = delete_pfini
 ####
 #### Powerflow callbacks
 ####
-
-"""
-    PFProposal(changes; violation, message, priority, guesses=[])
-
-One change a powerflow callback asks for after a converged solve. A callback is called as
-`f(pfs, idx, ctx)` and returns a vector of proposals, empty if it is content.
-
-- `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
-  `changes` count as the same proposal.
-- `guesses`: `index => value` pairs for states, start values for the next solve.
-- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
-  the base of its bus, a power on the system base. It ranks proposals of the same kind.
-- `message`: What the proposal does. The log prints it after the index of the component.
-- `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
-  one priority lower, and in each round only the best priority present acts. Limits use 1,
-  stepped devices 2+.
-
-A proposal is applied as a whole or not at all. A callback which could do one of several things
-returns several proposals.
-"""
-struct PFProposal
-    changes::Vector{Pair}
-    guesses::Vector{Pair}
-    violation::Float64
-    message::String
-    priority::Int
-end
-function PFProposal(changes; violation, message, priority, guesses=Pair[])
-    PFProposal(changes, guesses, violation, message, priority)
-end
 
 # Stored as a `Vector{Any}` like the callback lists in NetworkDynamics. A callback is any callable,
 # so a tuple or vector is taken as a collection of callbacks and anything else as a single one.

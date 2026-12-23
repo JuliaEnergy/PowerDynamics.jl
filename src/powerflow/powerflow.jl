@@ -1,162 +1,172 @@
 """
-    pfSlack(; V=missing, δ=missing, u_r=missing, u_i=missing, name=:slackbus)
+    PFProposal(changes; violation, message, priority, guesses=[])
 
-Create a slack bus for power flow analysis.
+One change a powerflow callback asks for after a converged solve. A callback is called as
+`f(pfs, idx, ctx)` and returns a vector of proposals, empty if it is content.
 
-A slack bus maintains constant voltage magnitude and phase angle (or real and imaginary voltage components).
-Either provide voltage magnitude `V` and phase angle `δ`, or provide real and imaginary voltage components `u_r` and `u_i`.
+- `changes`: `index => value` pairs for parameters, the change itself. Two proposals with equal
+  `changes` count as the same proposal.
+- `guesses`: `index => value` pairs for states, start values for the next solve.
+- `violation`: how far off the component is, in pu on the bases of the network: a voltage on
+  the base of its bus, a power on the system base. It ranks proposals of the same kind.
+- `message`: What the proposal does. The log prints it after the index of the component.
+- `priority`: an integer, lower acts first. Every time a proposal was applied before, it counts
+  one priority lower, and in each round only the best priority present acts. Limits use 1,
+  stepped devices 2+.
+
+A proposal is applied as a whole or not at all. A callback which could do one of several things
+returns several proposals.
 """
-function pfSlack(; V=missing, δ=missing, u_r=missing, u_i=missing, name=:slackbus, kwargs...)
-    if !ismissing(V) && ismissing(u_r) && ismissing(u_i)
-        δ = ismissing(δ) ? 0 : δ
-        @named slack = Library.VδConstraint(; V, δ)
-        u_r = V * cos(δ)
-        u_i = V * sin(δ)
-    elseif ismissing(V) && ismissing(δ) && !ismissing(u_r) && !ismissing(u_i)
-        @named slack = Library.UrUiConstraint(; u_r, u_i)
-    else
-        throw(ArgumentError("Either Provide V or δ, or u_r and u_i. But not both!"))
+struct PFProposal
+    changes::Vector{Pair}
+    guesses::Vector{Pair}
+    violation::Float64
+    message::String
+    priority::Int
+end
+function PFProposal(changes; violation, message, priority, guesses=Pair[])
+    PFProposal(changes, guesses, violation, message, priority)
+end
+
+"""
+    PFSwitchingError
+
+Thrown by [`solve_powerflow`](@ref) when the mode switching does not come to an end.
+`pfs` is the last solution, `pending` the proposals nobody applied and `history` the applied
+`idx => proposal` pairs of every round.
+"""
+struct PFSwitchingError <: Exception
+    reason::String
+    pfs::NWState
+    pending::Vector{Pair{Any,PFProposal}}
+    history::Vector{Vector{Pair{Any,PFProposal}}}
+end
+
+function Base.showerror(io::IO, e::PFSwitchingError)
+    println(io, "PFSwitchingError: the mode switching of the powerflow $(e.reason).")
+    println(io, "Still wanted:")
+    for (idx, p) in first(e.pending, 10)
+        println(io, "  $idx: $(p.message)")
     end
+    length(e.pending) > 10 && println(io, "  and $(length(e.pending) - 10) more")
 
-    mtkbus = MTKBus(slack; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b, u_r + im * u_i)
-    set_current!(b, -1.0) # probably injection
-    b
-end
-
-"""
-    pfPV(; P, V, name=:pvbus)
-
-Create a PV bus for power flow analysis.
-
-A PV bus maintains constant active power injection and voltage magnitude.
-The reactive power and voltage phase angle are determined by the power flow solution.
-"""
-function pfPV(; P, V, name=:pvbus, kwargs...)
-    @named pv = Library.PVConstraint(; P, V)
-    mtkbus = MTKBus(pv; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=V, arg=0)
-    i = P/V
-    set_current!(b, -i)
-    set_default!(b, :pv₊terminal₊i_r, i) # necessary for current source
-    set_default!(b, :pv₊terminal₊i_i, 0)
-    b
-end
-
-"""
-    pfPQ(; P=0, Q=0, name=:pqbus)
-
-Create a PQ bus for power flow analysis.
-
-A PQ bus has specified active and reactive power injections.
-The voltage magnitude and phase angle are determined by the power flow solution.
-"""
-function pfPQ(; P=0, Q=0, name=:pqbus, kwargs...)
-    @named pq = Library.PQConstraint(; P, Q)
-    mtkbus = MTKBus(pq; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=1, arg=0)
-    set_current!(b; P, Q)
-    b
-end
-
-"""
-    pfShunt(; B, G=0, name=:Shunt)
-
-Create a bus with pure static shunt admittance for power flow analysis.
-"""
-function pfShunt(; B, G=0, name=:Shunt, kwargs...)
-    @named shunt = Library.StaticShunt(; B, G)
-    mtkbus = MTKBus(shunt; name)
-    b = compile_bus(mtkbus; kwargs...)
-    set_voltage!(b; mag=1, arg=0)
-    set_current!(b, -(G + im*B))
-    b
-end
-
-"""
-    ispfmodel(cf::NetworkDynamics.ComponentModel)
-
-Check if a component model is suitable for power flow analysis.
-
-A component model is considered a valid power flow model if it has no dynamics,
-i.e., either no states or a zero mass matrix.
-
-## Returns
-- `true` if the component is suitable for power flow analysis
-- `false` otherwise
-"""
-function ispfmodel(cf::NetworkDynamics.ComponentModel)
-    # no states or mass matrix 0
-    if NetworkDynamics.dim(cf) == 0 || cf.mass_matrix==LinearAlgebra.UniformScaling(0)
-        return true
+    applied = [p for chosen in e.history for (_, p) in chosen]
+    moves = unique(ip -> last(ip).changes, [ip for chosen in e.history for ip in chosen])
+    counts = [count(a -> _samemove(a, p), applied) for (_, p) in moves]
+    println(io, "Applied most often:")
+    for i in first(sortperm(counts; rev=true), 10)
+        idx, p = moves[i]
+        println(io, "  $(counts[i])×  $idx: ", join(p.changes, ", "))
     end
-    return false
+    print(io, "The last solution is in the field pfs of the error.")
 end
 
 """
-    powerflow_model(cf::NetworkDynamics.ComponentModel; check=:error)
+    powerflow_model(nw::Network; warn=true, sparse=nothing) -> Network
 
-Extract or create a power flow component model from a dynamic component model.
+The powerflow network of `nw`. It is just another NetworkDynamics `Network` on
+the same graph, derived from the dynamic one: dynamic models are replaced by
+static ones where the powerflow needs it, so a generator becomes a PV unit, a
+dynamic load a PQ unit, and so on.
 
-1. If the component has `:pfmodel` metadata, use that model (after validation)
-2. If the component is already a valid power flow model (i.e. no ODE, just constraints), return it as-is
+The powerflow network is never simulated in time, it is only used to find a
+steady state. The dynamic network shares this steady state, so it can be
+initialized at the operating point found by the powerflow, see
+[`solve_powerflow`](@ref) and [`initialize_from_pf`](@ref). That is the only way
+back: all components of the powerflow network are copies, so editing them does
+not change `nw`. Which values of the solved powerflow the dynamic init takes is
+described in [`initialize_from_pf`](@ref).
 
-## Parameters
-- `cf`: The component model to extract/create a power flow model from
-- `check`: Validation behavior (`:error`, `:warn`, or `:none`) when model validation fails
+Some models, such as pi lines or static shunts, need no special treatment:
+their equations are equally valid during transients and in the powerflow. Other
+models are replaced according to their `:pfmodel` metadata, see
+[`set_pfmodel!`](@ref). How the static model is derived from the dynamic one can
+be defined either on the bus level or on the injector level:
+```julia
+set_pfmodel!(bus, pfPQ(; P=-1.0, Q=0))         # the whole bus acts as PQ
+set_pfmodel!(bus, :gen => pfPV(; P=1.0, V=1))  # injector `gen` is replaced by PV, the rest stays
+```
 
-## Returns
-- A component model suitable for power flow analysis (no dynamics)
+Any model with the same interface is a valid replacement. The common ones come as presets,
+[`pfPQ`](@ref), [`pfPV`](@ref) and [`pfSlack`](@ref), which also bring things like reactive
+limits, see [`PowerflowSpec`](@ref).
 
-## Validation
-The returned model must satisfy [`ispfmodel`](@ref) criteria:
-- Either no states or zero mass matrix (no dynamics)
+The network needs one angle reference. A model of your own which fixes the angle has to be
+marked, see [`declare_angle_reference!`](@ref).
 
-See also: [`ispfmodel`](@ref), [`pfSlack`](@ref), [`pfPV`](@ref), [`pfPQ`](@ref)
+## Keyword Arguments
+- `warn=true`: `false` silences all warnings
+- `sparse=nothing`: whether the network gets a sparse jacobian prototype, with one present
+  [`find_fixpoint`](@extref NetworkDynamics.find_fixpoint) picks a sparse-aware solver.
+  `nothing` means auto: true for more than 50 buses false otherwise.
 """
-function powerflow_model(cf::NetworkDynamics.ComponentModel; check=:error)
-    if has_pfmodel(cf)
-        pfm = get_pfmodel(cf)
-        if !ispfmodel(pfm)
-            str = "Provided :pfmodel for :$(cf.name) is no valid powerflow model! You may overwrite this check by passing `check=:warn/:none`."
-            check == :error && error(str)
-            check == :warn && @warn str
+function powerflow_model(nw::Network; warn=true, sparse=nothing)
+    sparse = isnothing(sparse) ? nv(nw) > 50 : sparse
+
+    check_init_style(nw)
+    recipes = extract_recipes(nw)
+    recipes = lower_specs(nw, recipes; warn)
+    vfs = map(eachindex(recipes)) do i
+        # a satellite sits on a loopback edge, so it has to output current
+        build_pfmodel(recipes[i]; current_source=is_injector(nw, i), warn)
+    end
+    efs = map(nw.im.edgem) do em
+        # a copy without the init result, like the vertices
+        pfm = copy(powerflow_model(em))
+        NetworkDynamics.delete_init_snapshot!(pfm)
+        # the powerflow network has the same injectors, and a loopback edge is what makes one
+        if is_loopback(pfm) != is_loopback(em)
+            error("The edge $(em.name) and its powerflow model $(pfm.name) disagree on being a \
+                   LoopbackConnection. The powerflow network keeps the injectors of the dynamic \
+                   one, so a loopback edge needs a loopback edge as powerflow model and a line \
+                   needs a line.")
         end
-        return pfm
+        pfm
     end
-    if !ispfmodel(cf)
-        str = "Cannot create PF component model from :$(cf.name)! Please provide :pfmodel metadata! You may overwrite this check by passing `check=:warn/:none`."
-        check == :error && error(str)
-        check == :warn && @warn str
+    pfnw = Network(nw.im.g, vfs, efs; check_graphelement=false)
+
+    if sparse
+        try
+            # the forward-diff check of the pattern costs more than the tracing itself
+            set_jac_prototype!(pfnw; check=false, warn)
+        catch e
+            warn && @warn "Could not set sparse jacobian prototype for powerflow model! Falling back to dense solver. Error: $e"
+        end
     end
-    return cf
+    pfnw
 end
 
-"""
-    powerflow_model(nw::Network; check=:error)
-
-Create a power flow network model from a dynamic network model.
-
-This method applies [`powerflow_model`](@ref) to all vertex and edge components
-in the network, creating a new network suitable for steady-state power flow analysis.
-
-## Parameters
-- `nw`: The network to create a power flow model from
-- `check`: Validation behavior (`:error`, `:warn`, or `:none`) passed to component-level `powerflow_model` calls
-
-## Returns
-- A new `Network` with the same graph structure but power flow component models
-
-See also: [`solve_powerflow`](@ref)
-"""
-function powerflow_model(nw::Network; check=:error)
-    g = nw.im.g
-    vfs = powerflow_model.(nw.im.vertexm; check);
-    efs = powerflow_model.(nw.im.edgem; check);
-    # graph elements like :bus1 => :bus2 might be wrong since the powerflow models
-    # might have different names
-    Network(g, vfs, efs; check_graphelement=false)
+# The powerflow reads the defaults of a component as the model. A component in the traditional
+# style has its init results among them, and init values set by hand on a component without style
+# have no meaning here. Both are refused, so the only init result is a snapshot.
+function check_init_style(nw::Network)
+    comps = [nw.im.vertexm; nw.im.edgem]
+    explicit = [get_pfmodel(cm) for cm in comps if has_pfmodel(cm)]
+    check_init_style([comps; filter(m -> m isa NetworkDynamics.ComponentModel, explicit)])
 end
+function check_init_style(comps::AbstractVector)
+    style = NetworkDynamics.writeback_style
+    traditional = [cm.name for cm in comps if style(cm) === :traditional]
+    with_inits = [cm.name for cm in comps if isnothing(style(cm)) && !isempty(get_inits_dict(cm))]
+    if !isempty(traditional)
+        error("$(length(traditional)) components were initialized with the traditional writeback \
+               of initialize_component! or initialize_componentwise!: $(_name_list(traditional)). \
+               That init stores what it was given and what it found as defaults, which cannot be \
+               told from the defaults of the model any more, so the powerflow would start from an \
+               old result. Build the components again and initialize them with \
+               initialize_from_pf! or with writeback=:snapshot. To keep a component, remove what \
+               was written with delete_default! and switch it with \
+               NetworkDynamics.set_writeback_style!(c, :snapshot), which drops its init values.")
+    elseif !isempty(with_inits)
+        error("$(length(with_inits)) components without writeback style carry init values: \
+               $(_name_list(with_inits)). An init result is kept as a snapshot, so the powerflow \
+               does not take init values. Remove them with strip_inits!(c), or declare the style \
+               with NetworkDynamics.set_writeback_style!(c, :snapshot), which drops them.")
+    end
+    nothing
+end
+_name_list(names) = join(first(names, 10), ", ") * (length(names) > 10 ? ", ..." : "")
+
+# The explicit powerflow model of a component, or the component itself
+powerflow_model(cm::NetworkDynamics.ComponentModel) = has_pfmodel(cm) ? get_pfmodel(cm) : cm
+

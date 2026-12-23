@@ -169,24 +169,24 @@ end
         set_pfcallback!(em, (cb2, cb1))
         @test get_pfcallbacks(nw, eidx) == [cb2, cb1]
         @test delete_pfcallbacks!(em) && !has_pfcallback(em)
-
-        f1 = copy_pf_parameters(em)
-        f2 = copy_pf_parameters(em)
-        @test f1 == f2
     end
 
     @testset "test pfinitformula" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
         pfnw = powerflow_model(nw)
-        pfs0 = NWState(pfnw)
+        pfs0 = NWState(pfnw; guess=:states)
         pfs0.p.e[9, :pibranch₊active] = 0 # deactivate a line
         pfs = solve_powerflow(pfnw; pfs0)
         @test pfs.p.e[9, :pibranch₊active] == 0
 
-        # cannot initialize because not steadystate
-        @test_throws ComponentInitError initialize_from_pf(nw; pfs=pfs)
+        # by default the pf parameters are carried over, so the line is off in the dynamic init too
+        s = initialize_from_pf(nw; pfs=pfs)
+        @test s.p.e[9, :pibranch₊active] == 0
 
-        s0 = initialize_from_pf(nw; pfs=pfs, nwtol=Inf, tol=Inf)
+        # without carryover, it cannot initialize because not steadystate
+        @test_throws ComponentInitError initialize_from_pf(nw; pfs=pfs, carryover=false)
+
+        s0 = initialize_from_pf(nw; pfs=pfs, carryover=false, nwtol=Inf, tol=Inf)
         # without formula/constraint, the parameter is not initialized
         @test s0.p.e[9, :pibranch₊active] != pfs0.p.e[9, :pibranch₊active]
 
@@ -198,46 +198,71 @@ end
             delete_default!(em, param)
             set_guess!(em, param, 1.0)
         end
-        s1 = initialize_from_pf(nw; pfs=pfs, pfnw=nothing, pfs0=nothing, subverbose=EIndex(9));
+        s1 = initialize_from_pf(nw; pfs=pfs, pfnw=nothing, pfs0=nothing, carryover=false, subverbose=EIndex(9));
         @test s1.p.e[9, :pibranch₊active] ≈ pfs0.p.e[9, :pibranch₊active] atol=1e-10
 
-        # alternative, we can use the copy formula to copy them over
+        # alternative, a pf init formula copies them over
         for i in 1:ne(nw)
             em = nw[EIndex(i)]
             # set default again
             param = only(filter(s -> contains(string(s), "active"), psym(em)))
             set_default!(em, param, 1.0)
 
-            # add copy formula
-            form = copy_pf_parameters(em)
+            form = PFInitFormula([param], Symbol[], [param]) do res, _, pfu
+                res[param] = pfu[param]
+            end
             add_pfinitformula!(em, form)
         end
 
-        s2 = initialize_from_pf(nw; pfs=pfs, subverbose=EIndex(9));
+        s2 = initialize_from_pf(nw; pfs=pfs, carryover=false, subverbose=EIndex(9));
         @test s2.p.e[9, :pibranch₊active] == pfs0.p.e[9, :pibranch₊active]
     end
 
     @testset "pf model with missing defaults" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
         pfnw = powerflow_model(nw)
-        delete_default!(pfnw[VIndex(3)], :pv₊P)
-        delete_default!(pfnw[VIndex(3)], :busbar₊u_i)
+        delete_default!(pfnw[VIndex(3)], :P)
+        set_guess!(pfnw[VIndex(3)], :P, 0.5)
+        # a guess never stands in for the default of a parameter, it stays NaN
+        @test isnan(NWState(pfnw; guess=:states).p.v[3, :P])
+        @test_throws NetworkInitError solve_powerflow(nw; pfnw, verbose=false)
 
-        @test_throws NetworkInitError solve_powerflow(pfnw)
+        # in a pfs0 passed in the states start from their guesses, the parameter has to be given
         pfs0 = NWState(pfnw)
-        pfs0.v[3, :busbar₊u_i] = 0
-        pfs0.p.v[3, :pv₊P] = 0.85
-        solve_powerflow(nw; pfs0) # runs now
+        @test any(isnan, uflat(pfs0))
+        @test_throws NetworkInitError solve_powerflow(nw; pfnw, pfs0, verbose=false)
+        pfs0.p.v[3, :P] = 0.85
+        pfs = solve_powerflow(nw; pfnw, pfs0, verbose=false)
+        @test !any(isnan, uflat(pfs))
+        @test any(isnan, uflat(pfs0))   # the start state is left alone
+
+        # a state without any start value cannot be solved for
+        delete_guess!(pfnw[VIndex(3)], :busbar₊u_i)
+        @test_throws "The powerflow cannot start" solve_powerflow(nw; pfnw, pfs0, verbose=false)
+
+        # a default on a state is only where it starts
+        set_default!(pfnw[VIndex(3)], :P, 0.85)
+        set_default!(pfnw[VIndex(3)], :busbar₊u_i, 0.0)
+        @test !any(isnan, uflat(solve_powerflow(nw; pfnw, verbose=false)))
     end
 
     @testset "Test handling of keyword overrides in initialize_from_pf" begin
         nw = PowerDynamicsTesting.load_ieee9bus()
-        delete_default!(nw, VIndex(1, :generator₊gov₊T1))
+        s0_ref = initialize_from_pf(nw)
 
-        @test_throws ComponentInitError initialize_from_pf(nw) # missing guess
-        initialize_from_pf(nw; default_overrides=Dict(VIndex(1,:generator₊gov₊T1)=>0.05))
-        s0 = initialize_from_pf(nw; guess_overrides=Dict(VIndex(1,:generator₊gov₊T1)=>0.04))
-        @test s0[VIndex(1,:generator₊gov₊T1)] ≈ 0.05 atol=1e-2
+        T1 = VIndex(1, :generator₊gov₊T1)
+        T1_val = get_default(nw, T1)
+        delete_default!(nw, T1)
+        @test_throws "Missing guesses" initialize_from_pf(nw)
+        s0 = initialize_from_pf(nw; default_overrides=Dict(T1=>T1_val))
+        @test s0[T1] == T1_val
+        set_default!(nw, T1, T1_val)
+
+        δ = VIndex(1, :generator₊machine₊δ)
+        delete_guess!(nw, δ)
+        @test_throws "Missing guesses" initialize_from_pf(nw)
+        s0 = initialize_from_pf(nw; guess_overrides=Dict(δ=>0.1))
+        @test s0[δ] ≈ s0_ref[δ]
 
         @test_throws ArgumentError initialize_from_pf(nw; additional_initconstraint=:foo)
         @test_throws ArgumentError initialize_from_pf(nw; additional_initformula=:foo)
@@ -363,9 +388,11 @@ end
     s0 = initialize_from_pf!(nw; verbose=false)
 
     # re-run the (non-mutating) component init on the seeded bus to inspect the log:
-    # the whole DAG resolves — pin marked, everything computed, nothing solved
+    # the whole DAG resolves — pin marked, everything computed, nothing solved.
+    # The mutating init keeps the interface as init only, so it is passed again.
+    interface = Dict(idx.subidx => v for (idx, v) in interface_values(s0) if idx == VIndex(2, idx.subidx))
     io = IOBuffer()
-    initialize_component(nw[VIndex(2)]; verbose=true, io)
+    initialize_component(nw[VIndex(2)]; default_overrides=interface, verbose=true, io)
     out = String(take!(io))
     @test occursin(r":gen₊avr₊pi₊y.*\(obs\)", out)
     @test occursin("No free variables!", out)
@@ -408,11 +435,11 @@ end
 
         @named shunt = DynamicParallelRCShunt(R=1/0.05, B=1e-5)
         hubbus = compile_bus(MTKBus(shunt; name=:hub); vidx=2, Vbase=380)
-        set_pfmodel!(hubbus, pfShunt(G=0.05, B=1e-5))
+        set_pfmodel!(hubbus, :shunt => Library.StaticShunt(G=0.05, B=1e-5; name=:shunt))
 
         @named inj = ConstIInjector()
         satbus = compile_bus(MTKBus(inj; name=:sat); vidx=3, current_source=true)
-        set_pfmodel!(satbus, pfPQ(P=0.5, Q=0.1; current_source=true))
+        set_pfmodel!(satbus, pfPQ(P=0.5, Q=0.1))
 
         line = compile_line(MTKLine(PiLine(; name=:piline, R=0.01, X=0.1, B_src=0, B_dst=0)); src=1, dst=2)
         isnothing(Sbase_line) || set_default!(line, :systembase₊Sbase, Sbase_line)
@@ -499,7 +526,7 @@ end
     slackbus = compile_bus(SlackDifferential(name=:slack); vidx=1, pf=pfSlack(V=1))
     @named shunt = DynamicParallelRCShunt(R=1/0.05, B=1e-5)
     hubbus = compile_bus(MTKBus(shunt; name=:hub); vidx=2)
-    set_pfmodel!(hubbus, pfShunt(G=0.05, B=1e-5))
+    set_pfmodel!(hubbus, :shunt => Library.StaticShunt(G=0.05, B=1e-5; name=:shunt))
 
     @named inj = ConstIInjector()
     satbus = compile_bus(MTKBus(inj; name=:sat); vidx=3, current_source=true)
@@ -510,20 +537,11 @@ end
     loop = LoopbackConnection(; potential=[:u_r, :u_i], flow=[:i_r, :i_i], src=:sat, dst=:hub, name=:loop)
     nw = Network([slackbus, hubbus, satbus], [line, loop]; warn_order=false)
 
-    pfnw = powerflow_model(nw)
-    ## the satellite contributes two undefaulted algebraic states to the powerflow
-    @test count(isnan, uflat(NWState(pfnw))) == 2
-
     s = solve_powerflow(nw; verbose=false)
     ur, ui = s[VIndex(2, :busbar₊u_r)], s[VIndex(2, :busbar₊u_i)]
     ir, ii = s[VIndex(3, :busbar₊i_r)], s[VIndex(3, :busbar₊i_i)]
     @test hypot(ur, ui) ≈ 1.0          # PV constraint holds the voltage
     @test ur*ir + ui*ii ≈ -0.5         # and injects P, busbar current points into the bus
-
-    ## the busbar flat start would cover the currents on its own, so switch it off to pin down
-    ## that the guesses alone get resolved through the alias
-    s_noflat = solve_powerflow(nw; fill_busbar_defaults=false, verbose=false)
-    @test uflat(s_noflat) ≈ uflat(s)
 
     s0 = initialize_from_pf(nw; verbose=false)
     @test s0.p[VIndex(3, :inj₊Iset_r)] ≈ -ir

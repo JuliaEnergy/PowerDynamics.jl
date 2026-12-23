@@ -3,8 +3,7 @@
 [Powergrid Initialization](@ref) covered the standard case: the power flow prescribes the
 voltage and current at each terminal, and every component has exactly as many free symbols as
 that leaves equations. This page is about the cases where it does not work out that way —
-where a component has too many unknowns, or needs information the interface values do not
-carry.
+where a component has more unknowns than the power flow solution determines.
 
 Everything here is optional. If your models initialize, you never need any of it.
 
@@ -15,6 +14,7 @@ Consider a bus that carries *two* injectors — a machine and a voltage-dependen
 ```@example adv
 using PowerDynamics
 using PowerDynamics.Library
+using PowerDynamics.Library: PVConstraint, PQConstraint
 
 function build_network()
     slackbus = compile_bus(SlackAlgebraic(; name=:slack); vidx=1)
@@ -22,8 +22,16 @@ function build_network()
     # both injectors go into one `MTKBus`, so they share a single busbar
     machine = Swing(; name=:machine)
     load = ZIPLoad(; name=:load, Pset=-0.3, Qset=-0.1, KpZ=0.5, KqZ=0.5, KpI=0, KqI=0)
-    # the power flow sees only the *net* injection of both: 0.8 (machine) - 0.3 (load)
-    genbus = compile_bus(MTKBus(machine, load); name=:genbus, vidx=2, pf=pfPQ(P=0.5, Q=0.1))
+    genbus = compile_bus(MTKBus(machine, load); name=:genbus, vidx=2)
+
+    # the power flow model of the bus: one unit holding P and V, one drawing constant P and Q
+    pfbus = compile_bus(
+        MTKBus(
+            PVConstraint(; name=:pv, P= 0.8, V= 1.102),
+            PQConstraint(; name=:pq, P=-0.3, Q=-0.1),
+        )
+    )
+    set_pfmodel!(genbus, pfbus)
 
     line = compile_line(PiLine(; name=:piline, R=0.02, X=0.1, B_src=0.01, B_dst=0.01);
                         src=1, dst=2)
@@ -34,15 +42,25 @@ nw = build_network()
 nothing # hide
 ```
 
-!!! note "Why a function?"
-    Initialization is mutating: the values it settles on are written back into the component
-    metadata. That is what makes `NWState(nw)` return the initialized state afterwards, but it
-    also means a network that has been through initialization once is no longer in its
-    original condition. When trying out several variants, as we do below, it is easiest to
-    build a fresh network for each.
+In our heads, `pv` stands for the machine and `pq` for the load. The power flow does not know
+that: its model of the bus is a different model with different names, so only the voltage and
+the *total* current at the bus are handed over to the dynamic initialization.
 
-The bus has two states and two outputs, so four equations — but five unknowns. `free_u` lists
-the states that carry no default and therefore have to be solved for:
+!!! info "A pedagogical example"
+    In practice you would not write such a power flow model by hand. You would give each
+    injector its own power flow behavior, and the network initializes right away:
+    ```@example adv
+    nw_specs = build_network()
+    set_pfmodel!(nw_specs[VIndex(2)], [:machine => pfPV(P=0.8, V=1.102),
+                                       :load    => pfPQ(P=-0.3, Q=-0.1)])
+    s0 = initialize_from_pf(nw_specs)
+    (; Pm = s0[VIndex(2, :machine₊Pm)], Vset = s0[VIndex(2, :load₊Vset)])
+    ```
+    The hand-written model makes the initialization fail, and that lets us show the tools a
+    fix is made of. Level 4 at the end of the page comes back to why the version above works.
+
+The dynamic bus has two states and two outputs, so four equations — but five unknowns. `free_u`
+lists the states that carry no default and therefore have to be solved for:
 
 ```@example adv
 free_u(nw[VIndex(2)])
@@ -56,13 +74,12 @@ free_p(nw[VIndex(2)])
 
 Four of those five belong to the machine and are exactly the ones the previous page solved
 for. The fifth, `load₊Vset`, is the voltage at which the load draws its nominal power. Nothing
-in the power flow solution says what it should be — the interface only knows the *total*
-current at the bus, not how it splits between machine and load. Initialization says so and
-gives up:
+in the total current says how it splits between machine and load, so nothing determines
+`Vset`. Initialization says so and gives up:
 
 ```@example adv
 try#hide
-initialize_from_pf!(nw)
+initialize_from_pf(nw)
 @assert false "Expected to throw"#hide
 catch e#hide
 e isa AssertionError && rethrow()#hide
@@ -71,19 +88,14 @@ end#hide
 nothing # hide
 ```
 
-The line to look for is the warning: *"Initialization problem is underconstrained (5 vars for
-4 equations)"*, followed by the list of the five. The error after it is only the fallout — a
-nonlinear solve with more unknowns than equations has no unique answer.
-
-This is a property of the model, not of the scenario, and the fixes below differ mainly in how
-much of the fix lives in the model itself.
+The error says it plainly: the problem is underconstrained, the equations cannot determine
+all five unknowns.
 
 ## Level 1: pin the value by hand
 
 The most direct fix: decide what `Vset` should be and give it a `default`, so it stops being
 an unknown. The sensible choice is the voltage the bus actually settles at, and we can look
-that up — solving the power flow is a separate step, and its result is an `NWState` we can
-index symbolically:
+that up in the power flow solution:
 
 ```@example adv
 nw = build_network()
@@ -100,16 +112,17 @@ free_p(nw[VIndex(2)])
 ```
 
 Four unknowns for four equations again, so the initialization goes through. We hand the power
-flow solution we already have back in as `pfs`, instead of letting `initialize_from_pf!`
+flow solution we already have back in as `pfs`, instead of letting `initialize_from_pf`
 compute it a second time:
 
 ```@example adv
-s0 = initialize_from_pf!(nw; pfs)
+s0 = initialize_from_pf(nw; pfs)
 (; Pm = s0[VIndex(2, :machine₊Pm)], P_load = s0[VIndex(2, :load₊P)])
 ```
 
-The machine came out at 0.8 pu and the load at −0.3 pu, which together make the 0.5 pu net
-injection the power flow was given.
+The machine came out at 0.8 pu and the load at −0.3 pu, the split we had in mind for `pv` and
+`pq`. To pin a value for one initialization only, without touching the component, pass it as
+`default_overrides = Dict(VIndex(2, :load₊Vset) => vmag)` instead.
 
 This is a perfectly good answer for a one-off study. Its cost is that the value is now
 hard-wired: change a load, a line or a setpoint anywhere in the network, and the bus voltage
@@ -130,12 +143,11 @@ nw = build_network()
 formula = @initformula :load₊Vset = sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
 set_initformula!(nw[VIndex(2)], formula)
 
-s0 = initialize_from_pf!(nw)
-s0[VIndex(2, :load₊Vset)]
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])
+nothing #hide
 ```
 
-Same value as before, but nobody had to look it up. The formula runs before the solve, using
-the terminal voltage the power flow just prescribed.
+See the verbose output, the powerflow solution passed busbar voltages as additional defaults and the formula was used to calcualted `Vset` from that. Same value as before but nobody had to look it up.
 
 An [`InitConstraint`](@extref NetworkDynamics.InitConstraint) instead **adds an equation**,
 leaving the symbol free but tying it down:
@@ -146,7 +158,7 @@ nw = build_network()
 constraint = @initconstraint :load₊Vset - sqrt(:busbar₊u_r^2 + :busbar₊u_i^2)
 set_initconstraint!(nw[VIndex(2)], constraint)
 
-s0 = initialize_from_pf!(nw)
+s0 = initialize_from_pf(nw)
 s0[VIndex(2, :load₊Vset)]
 ```
 
@@ -182,98 +194,56 @@ from scratch; the mechanism itself is documented in the
 
 ## Level 4: rules that need the power flow solution
 
-All of the above can only use values of the component itself. Occasionally you need something
-that is only known in the *power flow* model — a parameter of the static stand-in, or a
-quantity that exists nowhere in the dynamic model. PowerDynamics extends both mechanisms for
-that case:
+All of the above can only use values of the dynamic component itself. But the information we
+are missing *is* in the power flow: its model of the bus has a separate `pq` unit, and the
+current of that unit is exactly the current our load draws. It just is not handed over, because
+the two models do not match.
+So instead of just passing the full bus interface voltages and currents from powerflow model to dynamic model, we can refine the rule to also pass the currents on the individual terminals between the networks.
 
-| method | purpose | use it when |
-|:--|:--|:--|
-| [`PFInitFormula`](@ref) | sets values directly, without adding equations | you can compute the value from the power flow results |
-| [`PFInitConstraint`](@ref) | adds constraint equations that must be satisfied | you need to enforce a relationship you cannot solve for |
+PowerDynamics extends both mechanisms for that case: [`PFInitFormula`](@ref) and
+[`PFInitConstraint`](@ref) work like their NetworkDynamics counterparts, but inside
+[`@pfinitformula`](@ref) and [`@pfinitconstraint`](@ref), `@pf(:x)` refers to the symbol `x`
+of the *power flow* model of the same component. A plain `:x` still refers to the component's
+own symbol, so both can be mixed in one expression. Here we set the terminal currents of
+the machine and the load to those of `pv` and `pq`:
 
-These are the power-flow-aware versions of NetworkDynamics'
-[InitFormulas and InitConstraints](@extref
-Advanced-Component-Initialization:-Formulas-and-Constraints), and the difference between them
-is the same one as in level 2: a formula **reduces the number of free variables**, a constraint
-**increases the number of equations**.
-
-Inside [`@pfinitformula`](@ref) and [`@pfinitconstraint`](@ref), `@pf(:x)` refers to the
-symbol `x` of the *power flow* model of the same component — its states, parameters and
-observables are all available, not just the interface values. A plain `:x` still refers to the
-component's own symbol, so both worlds can be mixed in one expression. Either macro also takes
-a `begin ... end` block to define several rules at once:
-
-```julia
-# a single formula: take the load's setpoint from what the pf model was told to consume
-formula = @pfinitformula :dynamicload₊Pset = @pf(:pq₊Pset)
-
-# ... or several at once
-formulas = @pfinitformula begin
-    :dynamicload₊Pset = @pf(:pq₊Pset)
-    :dynamicload₊Qset = @pf(:pq₊Qset)
+```@example adv
+nw = build_network()
+formula = @pfinitformula begin
+    :machine₊terminal₊i_r = @pf(:pv₊terminal₊i_r)
+    :machine₊terminal₊i_i = @pf(:pv₊terminal₊i_i)
+    :load₊terminal₊i_r = @pf(:pq₊terminal₊i_r)
+    :load₊terminal₊i_i = @pf(:pq₊terminal₊i_i)
 end
-set_pfinitformula!(my_load, formulas)
+set_pfinitformula!(nw[VIndex(2)], formula)
+
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])
+nothing # hide
 ```
 
-```julia
-# the same relation, written as a residual instead
-constraint = @pfinitconstraint :dynamicload₊P - @pf(:pq₊Pset)
+Here the formulas provide fixed values for observables: the terminal currents are not states of
+the problem, so pinning them cannot make the problem smaller. NetworkDynamics turns such pinned
+observables into constraints instead, which is what the log shows. That leads to five unknowns
+for eight equations, and the nonlinear solve succeeds. [`initialize_from_pf`](@ref) evaluates
+the `@pf(…)` parts after the power flow, so the rules stay true when the operating point
+changes.
 
-# blocks work here too, and `@pf` is optional per symbol
-constraints = @pfinitconstraint begin
-    :pibranch₊X - @pf(:pibranch₊X)   # copy a parameter over from the pf model
-    :P_gen - @pf(:P_load)            # power balance against the pf solution
-    :AVR₊Vset - :busbar₊u_mag        # purely component-internal, no `@pf` needed
-end
-set_pfinitconstraint!(my_generator, constraints)
+This is what the specs in the box at the top of the page do by themselves. They replace the
+injectors by name, so `initialize_from_pf` can pair each injector with its power flow unit and
+hand over the terminal currents just like above, with no rule attached:
+
+```@example adv
+nw = build_network()
+set_pfmodel!(nw[VIndex(2)], [:machine => pfPV(P=0.8, V=1.102),
+                             :load    => pfPQ(P=-0.3, Q=-0.1)])
+s0 = initialize_from_pf(nw; subverbose=[VIndex(2)])
+nothing # hide
 ```
 
-Both are handled automatically by [`initialize_from_pf!`](@ref): the power flow is solved
-first, then every `@pf(…)` is replaced by its value — "specializing" the rules — which turns
-them into ordinary `InitFormula`s and `InitConstraint`s that are passed down to NetworkDynamics'
-[component initialization](@extref Single-Component-Initialization). The process is transparent:
-define the rules, then use `initialize_from_pf[!]` as usual.
-
-If a dynamic model and its power flow stand-in share the same parameters and should keep the
-same values, [`copy_pf_parameters`](@ref) builds the corresponding formula for all of them at
-once.
-
-## The full pipeline
-
-For reference, this is what [`initialize_from_pf!`](@ref) does, written out:
-
-```julia
-pfnw = powerflow_model(nw)                   # static network
-pfs0 = NWState(pfnw)                         # starting guess
-pfs  = solve_powerflow(nw; pfnw, pfs0)       # power flow solution
-
-interf = interface_values(pfs)               # u/i at every terminal
-s0 = initialize_componentwise!(              # solve each component
-    nw;
-    default_overrides = interf,
-    additional_initconstraint = specialize_pfinitconstraints(nw, pfs),
-    additional_initformula = specialize_pfinitformulas(nw, pfs),
-)
-check_base_consistency(s0)                   # per-unit sanity check
-```
-
-Useful keyword arguments:
-
-- **`pfnw`, `pfs0`, `pfs`** — replace any stage with your own. Passing `pfs` skips the power
-  flow entirely, which is how you reuse one solution for several dynamic networks.
-- **`default_overrides`** — merged *on top of* the interface values; use it to pin additional
-  values for one particular initialization without touching the components.
-- **`subverbose`** — print the per-component log, either for everything (`true`) or for
-  selected components (`[VIndex(2), EIndex(1)]`).
-- **`tol`, `nwtol`** — residual tolerances for the individual components and for the assembled
-  network. Loosening them is occasionally justified for stiff models, where a physically
-  negligible mismatch shows up as a large residual.
-- **`check`** — severity of the per-unit base check (`:error`, `:warn`, `:none`).
-
-Note that `additional_initconstraint` and `additional_initformula` are *not* keyword arguments
-of `initialize_from_pf!` — they carry the specialized power flow rules. If you need them, call
-[`initialize_componentwise!`](@extref NetworkDynamics.initialize_componentwise!) directly.
+The same four terminal currents show up in the log, this time as `Additional defaults` handed
+over by the power flow. The same works without specs:
+`:machine => PVConstraint(; name=:machine, P=0.8, V=1.102)` replaces the injector by the very
+model we wrote by hand at the top, now under the injector's name.
 
 ## Summary
 

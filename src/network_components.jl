@@ -132,6 +132,7 @@ Similar to the `Bus` constructor, but takes a pre-compiled `VertexModel`. It cop
 and applies the keyword arguments. This is useful when you want to create new bus models based on a template.
 """
 function compile_bus(template::VertexModel; copy=true, vidx=nothing, pf=nothing, name=template.name, check=true, pairs...)
+    check_init_style([template])
     vertexf = copy ? Base.copy(template) : template
     if name != template.name
         vertexf = VertexModel(vertexf; name, allow_output_sym_clash=true, check)
@@ -141,16 +142,13 @@ function compile_bus(template::VertexModel; copy=true, vidx=nothing, pf=nothing,
     if !isnothing(vidx)
         set_graphelement!(vertexf, vidx)
     end
-    if !isnothing(pf)
-        if ispfmodel(pf)
-            set_pfmodel!(vertexf, pf)
-        else
-            throw(ArgumentError("The provided pf model is invalid!"))
-        end
-    end
     for (v, d) in pairs
         set_default!(vertexf, v, d)
     end
+    # after the defaults, so the check of the powerflow model sees the bases of the bus
+    isnothing(pf) || set_pfmodel!(vertexf, pf)
+    # a mutating init stores its result separately from the defaults, which the powerflow reads
+    NetworkDynamics.set_writeback_style!(vertexf, :snapshot)
 
     vertexf
 end
@@ -252,6 +250,7 @@ function compile_line(
     compile_line(edgef; copy=false, check, kwargs...)
 end
 function compile_line(edgef::EdgeModel; copy=true, src=nothing, dst=nothing, name=edgef.name, check=true, pairs...)
+    check_init_style([edgef])
     if copy
         edgef = Base.copy(edgef)
     end
@@ -266,6 +265,7 @@ function compile_line(edgef::EdgeModel; copy=true, src=nothing, dst=nothing, nam
     for (v, d) in pairs
         set_default!(edgef, v, d)
     end
+    NetworkDynamics.set_writeback_style!(edgef, :snapshot)
 
     edgef
 end
