@@ -140,7 +140,8 @@ inside the recipes, and `build_pfmodel` then follows each recipe.
 `vm` is the dynamic model and `base` is what the powerflow model starts from: `vm` itself, an
 explicit powerflow model, or a `PowerflowSpec` which replaces the whole vertex. The base is then
 modified: `replacements` swap injectors of the base by name, each for a spec or an injector
-model (a `System`), and `controls` are added on top, as `name => control`.
+model (a `System`), and `controls` are added on top, as `name => control`. Replacements only
+occur when `base` is `vm` itself.
 """
 struct PFRecipe
     vm::VertexModel

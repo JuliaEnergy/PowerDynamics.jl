@@ -290,6 +290,7 @@ end
     if layout == :satellite
         @test_logs (:warn, r"all fix the voltage of the same bus") powerflow_model(nw)
     else
+        # still ill-posed, it just goes unnoticed
         @test_logs powerflow_model(nw)
     end
 end
@@ -338,12 +339,23 @@ end
     # the marked injector itself is replaced
     @test_throws "Nothing fixes the angle" powerflow_model(replaced(oninjector, [:ref => pfPQ(P=0, Q=0)]))
 
-    # the mark of the voltage is dropped just the same
+    # an explicit powerflow model which hosts a control keeps its own marks
+    bus = compile_bus(MTKBus(load()); vidx=1, name=:bus1)
+    set_pfmodel!(bus, compile_bus(MTKBus(angle_ref(; name=:ref)); vidx=1, name=:explicit) |> declare_angle_reference!)
+    remote = plain_bus(2, pfPV(P=0.5, V=1.01, target=VIndex(1)))
+    nw = Network([bus, remote, plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
+    pfnw = @test_logs powerflow_model(nw)
+    @test pfnw[VIndex(1)].name == :bus1
+    @test :vctrl₊V in psym(pfnw[VIndex(1)])
+    @test PowerDynamics.fixes_angle(pfnw[VIndex(1)])
+
+    # the mark of the voltage is dropped just the same, so the bus gets a control
     vbus = compile_bus(MTKBus(PQConstraint(; P=0, Q=0, name=:gen), load()); vidx=2, name=:bus2)
     declare_voltage_reference!(vbus)
     set_pfmodel!(vbus, newload)
-    nw = Network([plain_bus(1, pfSlack(V=1.02)), vbus, plain_bus(3, pfPQ(P=-0.8, Q=-0.2))], triangle())
-    @test_logs (:warn, r"declare_voltage_reference as a whole") powerflow_model(nw)
+    nw = Network([plain_bus(1, pfSlack(V=1.02)), vbus, plain_bus(3, pfPV(P=-0.8, V=1.0, target=VIndex(2)))], triangle())
+    pfnw = @test_logs (:warn, r"declare_voltage_reference as a whole") powerflow_model(nw)
+    @test :vctrl₊V in psym(pfnw[VIndex(2)])
 end
 
 @testset "a unit regulates the voltage of a slack bus" begin

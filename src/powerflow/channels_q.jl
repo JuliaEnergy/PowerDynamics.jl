@@ -32,7 +32,8 @@ bus. They form a voltage group: each unit injects `Q + Qshare*ΔQ`, with one `Δ
 `:hvside` for the one bus its own bus is connected to, the high voltage side of its
 transformer. All units of a group have to declare the same `V`. It ends up as `vctrl₊V` on the
 target bus, where the control of the group sits. A unit which holds its own bus alone keeps
-its `V`. On a bus with a [`RefV`](@ref) there is no group and the units just inject `Q`.
+its `V`. On a bus with a [`RefV`](@ref), or with a model marked by
+[`declare_voltage_reference!`](@ref), there is no group and the units just inject `Q`.
 
 The limits are `Qmin` and `Qmax`, or a `capability` table of points `(P, Qmin, Qmax)`, see
 [`CapabilityCurve`](@ref). They are enforced by the mode switching of

@@ -101,13 +101,13 @@ fixes_voltage(recipe::PFRecipe) = recipe_fixes(fixes_voltage, recipe)
 # Once injectors are replaced, the base no longer counts as a whole, only its injectors do.
 function recipe_fixes(trait, recipe)
     if isempty(recipe.replacements)
-        model = trait(recipe.base)
+        basefixes = trait(recipe.base)
     else
         replaced = first.(recipe.replacements)
         kept = [s for s in get_systems(bus_system(recipe.base)) if getname(s) ∉ replaced]
-        model = any(trait, kept) || any(trait, last.(recipe.replacements))
+        basefixes = any(trait, kept) || any(trait, last.(recipe.replacements))
     end
-    model || any(trait, last.(recipe.controls))
+    basefixes || any(trait, last.(recipe.controls))
 end
 
 marked(sys::System, marker) = ModelingToolkitBase.getmetadata(sys, marker, false)

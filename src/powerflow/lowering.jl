@@ -256,9 +256,9 @@ function voltage_group(nw, recipes, bus, units; hasref, warn)
     unitidx = first.(units)
     refch = findfirst(fixes_voltage, channels)
     sharing = findall(ch -> ch isa SharedV, channels)
+    held_by_model = hasref && isnothing(refch)
     # different voltages on one bus only change where the setpoint starts, a model which holds
     # the bus ignores them all
-    held_by_model = hasref && isnothing(refch)
     if warn && !held_by_model && !allequal(ch.V for ch in channels)
         setpoints = [ch.V for ch in channels]
         held = isnothing(refch) ? channels[first(sharing)].V : channels[refch].V
